@@ -1,4 +1,4 @@
-const CACHE = 'keleti-v11';
+const CACHE = 'keleti-v12';
 const FILES = [
   './',
   'index.html',
