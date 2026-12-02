@@ -972,12 +972,13 @@ html:not(.fekvo) body:not(.paged) #phonePanel{max-height:none;overflow:visible;t
         <button id="btnFit" aria-pressed="false">Állomás</button>
         <button id="btnHouse" aria-pressed="false" title="A Keleti pályaudvar felvételi épülete és a csarnok">Épület</button>
         <button id="btnLine" aria-pressed="false">Vonalszakasz</button>
+        <button id="btnSouth" aria-pressed="false">Déli kijárat</button>
       </div>
       <div class="grp"><button id="camAuto" aria-pressed="true" title="Követő kamera (K). Megtartja a kézzel beállított nagyítást. A térkép elhúzásával 20 másodpercre szünetel." class="on">Követés</button></div>
       <output id="routePrompt" hidden></output>
       <div id="mapClock"></div>
     </div>
-    <small class="map-source" id="mapSource">Terepreferencia · Apple Térképek (2026), saját renderek</small>
+    <small class="map-source" id="mapSource">Terepreferencia · Apple Térképek és a megadott Google Maps-képek · játékbeli rekonstrukció</small>
     <div class="map-scale">
       <span id="scaleReadout" aria-hidden="true"><span></span><i></i></span>
       <div class="grp" role="group" aria-label="Terepasztal nagyítása">
@@ -1165,7 +1166,8 @@ const NDEF = {
   S9: [1640, 840], S3: [1920, 840], D: [1980, 840], KFjE: [2070, 840],
   X10b: [480, 900], X11b: [480, 960], X12b: [480, 1020], X13b: [480, 1080],
 };
-const MAIN_C = [[4260, 112], [4720, 112], [5000, 120], [5240, 158], [5410, 246], [5510, 370], [5560, 470], [5584, 560]];
+const entryBridgeCentre = [5812, 1250];
+const MAIN_C = [[4260, 112], [4720, 112], [5000, 120], [5240, 158], [5410, 246], [5510, 370], [5560, 470], [5584, 560], [5638, 765], [5740, 1050], entryBridgeCentre, [5848, 1350], [5960, 1630], [6055, 1800], [6170, 1940], [6280, 2024]];
 function offsetPoly(pts, d) {
   return pts.map((p, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
@@ -1176,12 +1178,22 @@ function offsetPoly(pts, d) {
 const LINE_OFF = { KFb: 32, FVb: 16, FVj: -16, KFj: -32 };
 const LINE_GEOM = Object.fromEntries(Object.entries(LINE_OFF).map(([k, d]) => [k, offsetPoly(MAIN_C, d)]));
 const WORLD_AT = Object.fromEntries(Object.entries(LINE_GEOM).map(([k, p]) => [k + 'E', p.at(-1)]));
+// Shared track vertex for the operational stop point and the overhead signal head.
+const bridgeIndex = MAIN_C.indexOf(entryBridgeCentre);
+const bridgeTracks = [
+  ['KFb','A','r1h','S2'], ['FVb','B','r2l','S4a'], ['FVj','C','r3l','S5b'], ['KFj','D','r4k','S3']
+];
+for (const [line,id] of bridgeTracks) WORLD_AT[id] = LINE_GEOM[line][bridgeIndex];
 const NODES = {};
 for (const k in NDEF) NODES[k] = WORLD_AT[k] || [X(NDEF[k][0]), RY(NDEF[k][1])];
 const P = {};
 for (const k in NDEF) P[k] = [NDEF[k][0], NDEF[k][1]];
 const LINE_PTS = {
-  lKFb: LINE_GEOM.KFb, lFVb: LINE_GEOM.FVb, lFVj: LINE_GEOM.FVj, lKFj: LINE_GEOM.KFj,
+  ...Object.fromEntries(bridgeTracks.flatMap(([line,id,innerEdge,previous]) => {
+    const path = LINE_GEOM[line];
+    return [[innerEdge, [NODES[previous], ...path.slice(0, bridgeIndex + 1)]],
+            ['l' + line, path.slice(bridgeIndex)]];
+  })),
   dep2: [[X(1000), RY(540)], [X(1060), RY(530)], [X(1120), RY(480)]],
 };
 const EDGES_DEF = [
@@ -2994,8 +3006,8 @@ function drawStandingSignal(c, fx, fy, kind, aspect, sc, lit) {
   }
   drawRailSignalHead(c, fx, fy - H, kind, aspect, sc, lit);
 }
-function drawSignalFigure(c, cm, id, type, fx, fy, kind, aspect, sc, labelScale, text) {
-  const h = signalStandHeight(kind) * sc, top = fy - h;
+function drawSignalFigure(c, cm, id, type, fx, fy, kind, aspect, sc, labelScale, text, overhead = false) {
+  const h = (overhead ? SIGNAL_HEAD[kind].height + 10 : signalStandHeight(kind)) * sc, top = fy - h;
   const armed = kind === 'sema1' || kind === 'sema2';
   const left = fx - 9 * sc, right = fx + (armed ? 19 : 9) * sc;
   const x = (left + right) / 2, y = top + h / 2, rx = (right - left) / 2 + 3, ry = h / 2 + 3;
@@ -3013,10 +3025,11 @@ function drawSignalFigure(c, cm, id, type, fx, fy, kind, aspect, sc, labelScale,
     c.setLineDash([]);
   }
   if (type === 'signal' && guideHL.map.has(id)) drawGuideRing(c, x, y, Math.max(rx, ry) - 2);
-  drawStandingSignal(c, fx, fy, kind, aspect, sc, blink % 1 < 0.5);
+  if (overhead) drawRailSignalHead(c, fx, top, kind, aspect, sc, blink % 1 < 0.5);
+  else drawStandingSignal(c, fx, fy, kind, aspect, sc, blink % 1 < 0.5);
   const fs = Math.round(clamp(10 * labelScale, 8, 13));
   c.font = `700 ${fs}px ui-monospace, monospace`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const w = c.measureText(text).width + 6, lx = left - w / 2 - 2, ly = fy - Math.min(h * 0.3, fs);
+  const w = c.measureText(text).width + 6, lx = overhead ? fx : left - w / 2 - 2, ly = overhead ? fy + fs / 2 + 2 : fy - Math.min(h * 0.3, fs);
   c.fillStyle = '#111b1ceb'; roundRect(c, lx - w / 2, ly - fs / 2 - 2, w, fs + 4, 3); c.fill();
   c.fillStyle = '#f3ead2'; c.fillText(text, lx, ly + 0.5);
   c.restore();
@@ -3052,7 +3065,7 @@ function drawExitSignal(c, cm, id, nx, ny, kind, aspect, scale, side, text, type
   return drawSignalFigure(c, cm, id, type, fx, fy, kind, aspect, sc, scale, text);
 }
 const hitCache = new Map();
-const modelTop = -400, modelBottom = 560;
+const modelTop = -680, modelBottom = 2050;
 const modelTileCache = new Map();
 function modelRandom(seed) {
   return () => {
@@ -3290,24 +3303,27 @@ function roadOf([type, pts]) { return { type, pts, left: Math.min(...pts.map(p =
 const THOKOLY = [[380, -84], [700, -170], [1000, -260], [1460, modelTop]];
 const VERSENY = [[700, -170], [1600, -176], [2600, -184], [3600, -192], [4500, -200]];
 const KEREPESI = [[380, 268], [1200, 280], [2200, 290], [3400, 300], [4600, 310], [5400, 318], [6400, 330]];
-const DOZSA = [[2500, modelTop], [3400, -300], [4300, -238], [4900, -170], [5380, -60], [5640, 120], [5800, 322]];
+const DOZSA = [[2500, -400], [3400, -300], [4300, -238], [4900, -170], [5380, -60], [5640, 120], [5800, 322]];
 const yAtPts = (pts, x) => { for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i]; return ay + (by - ay) * (x - ax) / (bx - ax); } return pts.at(-1)[1]; };
 const modelRoads = [
+  [1, [[5660,321],[5668,520],[5730,748],[5830,1032],[5940,1330],[6050,1600],[6150,1770],[6220,1830],[6400,1830]]],
+  [1, [[5760,834],[6400,815]]], [1, [[5950,1358],[6400,1318]]],
   [2, THOKOLY], [1, VERSENY], [2, KEREPESI], [2, DOZSA],
   [2, [[0, 64], [200, 64], [330, 64]]],
   [1, [[0, -230], [200, -170], [380, -84]]],
   [1, [[0, 330], [200, 300], [380, 268]]],
   [1, [[330, -84], [330, 268]]],
-  [1, [[380, 300], [540, 400], [640, modelBottom]]],
+  [1, [[380, 300], [540, 400], [640, 560]]],
 ].map(roadOf);
 (() => {
   const add = (t, pts) => modelRoads.push(roadOf([t, pts]));
   for (const x of [1000, 1300, 1600, 1900, 2200]) add(1, [[x, yAtPts(VERSENY, x)], [x - 4, modelTop]]);
   for (const y of [-260, -340]) add(1, [[1000, y], [2600, y - 8]]);
-  for (const x of [700, 900, 1100, 1300, 1500]) add(1, [[x, yAtPts(KEREPESI, x)], [x + 6, modelBottom]]);
+  for (const x of [700, 900, 1100, 1300, 1500]) add(1, [[x, yAtPts(KEREPESI, x)], [x + 6, 560]]);
   for (const y of [380, 470]) add(1, [[540, y], [1500, y + 4]]);
-  for (let x = 4500; x < 6400; x += 170) if (x < 5150 || x > 5900) add(1, [[x, yAtPts(KEREPESI, x)], [x + 8, modelBottom]]);
-  for (const y of [400, 480]) { add(1, [[4300, y], [5120, y + 4]]); add(1, [[5900, y + 6], [6400, y + 10]]); }
+  for (let x = 4500; x < 6400; x += 170) if (x < 5090 || x > 5900) add(1, [[x, yAtPts(KEREPESI, x)], [x + 8, 560]]);
+  for (const y of [400, 480]) { add(1, [[4300, y], [5080, y + 4]]); add(1, [[5900, y + 6], [6400, y + 10]]); }
+  add(1, [[5080,yAtPts(KEREPESI,5080)],[5080,560],[4508,560]]);
   for (let x = 5900; x < 6400; x += 160) add(1, [[x, yAtPts(DOZSA, Math.min(x, 5800)) - 400], [x, 300]]);
 })();
 const LANDUSE = [
@@ -3345,7 +3361,9 @@ const CITY = (() => {
   for (const x of [1000, 1300, 1600, 1900]) out.push([x + 12, -250, 276, 70, Math.floor(rand() * 4)]);
   return out;
 })();
-const SPECIAL = [[0, -110, 400, 330], [500, -70, 1300, 270], [3000, modelTop, 3640, -220], [5660, 40, 5900, 220]];
+const trainingPitches = [[5220,795,173,255],[5380,1110,174,265],[5475,1460,164,255],[5660,1550,112,180]];
+const sportparkBounds = [5096,339,5478,728];
+const SPECIAL = [[0, -110, 400, 330], [500, -70, 1300, 270], [3820,-640,4390,-285], [2350,318,4150,620], [4300,325,5090,570], sportparkBounds, ...trainingPitches.map(([x,y,w,h])=>[x-5,y-5,x+w+5,y+h+5]), [5660, 40, 5900, 220]];
 const PLATFORMS = [
   [500, 1240, -9, 10], [500, 1180, 24, 10], [500, 1180, 56, 10], [500, 1300, 80, 18], [500, 1300, 120, 10],
   [500, 1110, 152, 10], [500, 1030, 184, 10], [500, 990, 217, 10],
@@ -3432,6 +3450,7 @@ function modelCemetery(c) {
   modelPath(c, [[760, 300], [2080, 300], [2080, 560], [860, 560], [720, 430]]); c.strokeStyle = '#6c6555'; c.lineWidth = 2.4; c.stroke();
 }
 function modelArena(c) {
+  c.save(); c.translate(4110, -460); c.scale(.83, 1.64); c.translate(-4810,-445);
   modelOval(c, 4818, 452, 312, 102, '#1d282360');
   modelOval(c, 4810, 445, 310, 100, '#6a6e6c');
   modelOval(c, 4810, 445, 296, 92, '#d4d6d1');
@@ -3441,9 +3460,10 @@ function modelArena(c) {
   strokePoly(c, [[4810, 390], [4810, 500]], '#e9f0e4', 1);
   c.beginPath(); c.ellipse(4810, 445, 16, 16, 0, 0, Math.PI * 2); c.strokeStyle = '#e9f0e4'; c.lineWidth = 1; c.stroke();
   for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; strokePoly(c, [[4810 + Math.cos(a) * 252, 445 + Math.sin(a) * 75], [4810 + Math.cos(a) * 296, 445 + Math.sin(a) * 92]], '#8d928c', 1); }
+  c.restore();
 }
 function modelDepot(c) {
-  modelPoly(c, [[2130, -128], [4450, -160], [4450, 40], [2130, 40]], '#8f8a78');
+
   modelRect(c, 2600, -112, 520, 46, '#2a3029');
   modelRect(c, 2602, -110, 516, 42, '#9fa6a4');
   for (let x = 2614; x < 3110; x += 22) { modelRect(c, x, -106, 6, 34, '#d7dcd8b0'); }
@@ -3492,6 +3512,7 @@ const modelProps = (() => {
     }
   }
   const WOODS = [
+    [1500,5100,670,1580,1950], [4580,5240,1050,2010,720],
     [1540, 4200, 320, 556, 900], [0, 330, -90, 300, 0], [4300, 5100, 316, 336, 30], [5200, 5900, 340, 556, 120],
     [2140, 4400, -30, -14, 14], [5400, 5650, -30, 120, 40],
   ];
@@ -3522,7 +3543,7 @@ const modelProps = (() => {
         const t = acc / len, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, off = (ROAD_W[type] / 2 + 4) * side;
         const lx = x - (by - ay) / len * off, ly = y + (bx - ax) / len * off;
         side = -side;
-        if (ly < modelTop + 8 || ly > modelBottom - 8 || nearRail(lx, ly, 24)) continue;
+        if (ly < modelTop + 8 || ly > modelBottom - 8 || nearRail(lx, ly, 24) || SPECIAL.some(([l,t,r,b]) => lx>=l && lx<=r && ly>=t && ly<=b)) continue;
         if (houses.some(p => Math.abs(lx - p.x) < Math.max(p.w, p.h) / 2 + 5 && Math.abs(ly - p.y) < Math.max(p.w, p.h) / 2 + 5)) continue;
         lamps.push([lx, ly]);
       }
@@ -3550,13 +3571,76 @@ function modelDecorRails(c, pts) {
   strokePoly(c, pts, '#7f7867', 13, null, 'round');
   strokePoly(c, pts, '#a09883', 10, null, 'round');
   strokePoly(c, pts, '#5c5244', 9, [1.8, 4.2]);
-  for (const side of [-1, 1]) strokePoly(c, pts.map(([x, y]) => [x, y + side * 2.1]), '#4a4d49', 1.3);
+  for (const side of [-1, 1]) strokePoly(c, offsetPoly(pts, side * 2.1), '#4a4d49', 1.3);
+}
+function footballPitch(c,x,y,w,h) {
+  modelRect(c,x-4,y-4,w+8,h+8,'#bdb79f');
+  modelRect(c,x,y,w,h,'#4d795a');
+  for(let i=0;i<8;i+=2) modelRect(c,x,y+i*h/8,w,h/8,'#588360');
+  c.strokeStyle='#e2e4cf'; c.lineWidth=1.2;
+  c.strokeRect(x+4,y+4,w-8,h-8);
+  strokePoly(c,[[x+4,y+h/2],[x+w-4,y+h/2]],'#e2e4cf',1.2);
+  c.beginPath(); c.arc(x+w/2,y+h/2,w*.12,0,Math.PI*2); c.stroke();
+  for(const yy of [y+4,y+h-4-h*.15]) c.strokeRect(x+w*.23,yy,w*.54,h*.15);
+}
+function drawDistrict(c,left,right,top,bottom) {
+  if(right>2350 && left<4150 && bottom>318 && top<625) {
+    modelRect(c,2360,323,1750,293,'#c3bdad');
+    for(let i=0;i<3;i++) {
+      modelRect(c,2380+i*570,330,546,66,'#788c64');
+      for(let j=0;j<12;j++) modelOval(c,2400+i*570+j*44,347+j%2*20,5,4,'#567452');
+    }
+    modelHall(c,2380,407,1715,188,'#bfc4bc');
+    for(const x of [2780,3220,3660]) {
+      modelOval(c,x+3,500,78,43,'#76878a');
+      modelOval(c,x,497,76,41,'#a4bac4');
+      for(let k=-2;k<=2;k++) strokePoly(c,[[x+k*21,471],[x+k*21,524]],'#bfcfd0',1.1);
+    }
+  }
+  if(right<4300 || bottom<335) return;
+  if(left<5550 && top<780) {
+    modelPoly(c,[[5110,345],[5290,345],[5470,720],[5100,720]],'#c5bca3');
+    modelPoly(c,[[5120,355],[5285,355],[5350,472],[5120,472]],'#b8c2c3');
+    c.save(); c.clip();
+    for(let row=0; row<6; row++) for(let col=0; col<12; col++) {
+      const x=5102+col*24+(row%2)*12, y=352+row*23;
+      modelPoly(c,[[x,y+23],[x+12,y],[x+24,y+23]],['#aab6b7','#c5cecb','#b4c0bf'][(col+2*row)%3]);
+    }
+    for(const [x,y,size] of [[5160,410,11],[5222,391,16],[5263,443,21]]) {
+      modelPoly(c,[[x-size,y+size*.6],[x,y-size],[x+size,y+size*.6]],'#e0e2d9');
+      modelPoly(c,[[x-size*.75,y+size*.41],[x,y-size*.72],[x+size*.75,y+size*.41]],'#657b80');
+    }
+    c.restore();
+    modelHall(c,5120,486,215,204,'#bdc1b6');
+  }
+  for(const [x,y,w,h] of trainingPitches) {
+    if(x+w>left && x<right && y+h>top && y<bottom) footballPitch(c,x,y,w,h);
+  }
+  if(left<6400 && right>5730 && bottom>525) {
+    const roofs=['#b5b4a7','#a45a47','#ae594a','#9d5947','#bbb4a0','#909b9d'];
+    for(let i=0;i<6;i++) {
+      const y=550+i*145, x=5780+i*51;
+      if(y+115<top || y>bottom) continue;
+      c.save(); c.translate(x,y); c.rotate(-.08);
+      modelRect(c,-5,-6,6390-x,123,'#a6a394');
+      modelHall(c,10,8,Math.min(330,6355-x),38,roofs[i]);
+      modelHall(c,39,68,Math.min(281,6335-x),28,roofs[i]); c.restore();
+    }
+  }
+  if(bottom>1380 && right>6060 && top<1790) {
+    modelHall(c,6130,1405,246,150,'#d4d4c7');
+    for(let i=0;i<7;i++) {
+      const x=6138+i*12;
+      modelDecorRails(c,[[x,1557],[x+5,1625],[x+20,1656],[x+48,1672],[6395,1672+i*4]]);
+      modelRect(c,x-2,1565+(i%3)*8,5,39,'#d8ae59');
+    }
+  }
 }
 function paintModelTile(c, start, end, y0, y1) {
   const light = c.createLinearGradient(0, modelTop, 0, modelBottom);
   light.addColorStop(0, '#8a957a'); light.addColorStop(.4, '#899870'); light.addColorStop(1, '#7c9068');
   modelRect(c, start, modelTop, end - start, modelBottom - modelTop, light);
-  for (let x = Math.floor((start - 100) / 84) * 84; x < end + 100; x += 84) for (let y = modelTop; y < modelBottom; y += 67) {
+  for (let x = Math.floor((start - 100) / 84) * 84; x < end + 100; x += 84) for (let y = Math.max(modelTop,modelTop+67*Math.floor((y0-modelTop-95)/67)); y < Math.min(y1+95,modelBottom); y += 67) {
     const noise = modelRandom(335 + Math.imul(x, 8917) + Math.imul(y, 3797));
     const px = x + noise() * 33, py = y + noise() * 35, r = 15 + noise() * 30;
     const cloud = c.createRadialGradient(px, py, 2, px, py, r);
@@ -3578,6 +3662,8 @@ function paintModelTile(c, start, end, y0, y1) {
       modelRect(c, x, y, d, d * .53, n % 3 ? '#334c3430' : '#e9e2ad3d');
     }
   }
+  modelPoly(c, [[2130, -128], [4450, -160], [4450, 40], [2130, 40]], '#8f8a78');
+  drawDistrict(c,start,end,y0,y1);
   for (const e of EDGES) {
     if (e.pts[e.pts.length - 1][0] < start - 40 && e.pts[0][0] < start - 40) continue;
     if (e.pts[0][0] > end + 40 && e.pts[e.pts.length - 1][0] > end + 40) continue;
@@ -3585,7 +3671,20 @@ function paintModelTile(c, start, end, y0, y1) {
   }
   for (const e of EDGES) strokePoly(c, e.pts, '#8a826e', 24, null, 'round');
   for (const p of DECOR_RAILS) strokePoly(c, p, '#8a826e', 20, null, 'round');
-  for (const p of DECOR_RAILS) modelDecorRails(c, p);
+  for (const [index, points] of DECOR_RAILS.entries()) {
+    modelDecorRails(c,points);
+    if(index%3===1) continue;
+    const [ax,ay]=points[1], [bx]=points[2];
+    const colors=['#8c9ca3','#a7b3b0','#ac947b','#7b8e9b'];
+    for(let i=0;i<5;i++) {
+      const x=ax+80+(index%4)*69+i*56;
+      if(x+53>bx-15 || x+55<start || x>end) continue;
+      modelRect(c,x+2,ay-3,53,8,'#393c39');
+      modelRect(c,x,ay-4,53,7,colors[(i+index)%4]);
+      modelRect(c,x+3,ay-3,47,1.3,'#d1d4c7');
+      modelRect(c,x+18,ay-2,9,3,'#657276');
+    }
+  }
   {
     const rs = modelRoads.filter(r => r.right >= start - 30 && r.left <= end + 30).sort((a, b) => a.type - b.type);
     for (const r of rs) strokePoly(c, r.pts, '#354336', ROAD_W[r.type] + 5, null, 'round');
@@ -3593,13 +3692,13 @@ function paintModelTile(c, start, end, y0, y1) {
     for (const r of rs) strokePoly(c, r.pts, ['#b6aa8b', '#838b84', '#687573'][r.type], ROAD_W[r.type], null, 'round');
     for (const r of rs) if (r.type === 2) { strokePoly(c, r.pts, '#eee1b29e', .8, [8, 7]); }
   }
-  if (end > 1500 && start < 4300) modelCemetery(c);
-  if (end > 2100 && start < 4500) modelDepot(c);
+  if (end > 1500 && start < 5250 && y1 > 630) { c.save(); c.translate(-490, 255); c.scale(2.65,1.25); modelCemetery(c); c.restore(); }
+  if (end > 2100 && start < 4510) modelDepot(c);
   for (const [x, y, w, h, roof] of HALLS) if (x + w > start - 20 && x < end + 20) modelHall(c, x, y, w, h, roof);
   for (const [x, y, w, h, roof] of CITY) if (x + w > start - 20 && x < end + 20) modelCityBlock(c, x, y, w, h, roof);
   if (start < 420) modelBaross(c);
   if (end > 360 && start < 1320) modelKeleti(c);
-  if (end > 2900 && start < 3700) modelArena(c);
+  if (end > 3830 && start < 4390) modelArena(c);
   if (end > 5600 && start < 5960) modelSportsHall(c);
   const near = p => p.x >= start - 75 && p.x <= end + 75;
   for (const p of modelProps.houses) if (near(p)) modelLot(c, p);
@@ -3677,9 +3776,25 @@ function drawModelRailBed(c,polys,k,z) {
 function drawModelRails(c,p,k,z) {
   const scale=clamp(z*1.1+.12,.28,Math.max(.68,k));
   for(const side of [-1,1]) {
-    const rail=p.map(([x,y])=>[x,y+side*2.05*scale]);
+    const rail=offsetPoly(p,side*2.05*scale);
     strokePoly(c,rail,'#252d2e',1.8*scale);
     strokePoly(c,rail.map(([x,y])=>[x,y-.24]),'#cccebb',.72*scale);
+  }
+}
+function drawEntryBridge(c,cm,k,hits) {
+  const anchors = bridgeTracks.map(([,id])=>W2S(cm,...NODES[id]));
+  const [a,b] = [anchors[0],anchors.at(-1)];
+  const dx=(b[0]-a[0])/64, dy=(b[1]-a[1])/64;
+  const ends=[[a[0]-12*dx,a[1]-12*dy],[b[0]+12*dx,b[1]+12*dy]];
+  const z=cm.z, deck=ends.map(([x,y])=>[x,y-8*z]);
+  strokePoly(c,ends.map(([x,y])=>[x+3*z,y+2*z]),'#27302966',5*z);
+  ends.forEach((base,i)=>strokePoly(c,[base,deck[i]],'#525d5f',3*z));
+  strokePoly(c,deck,'#41494d',5*z);
+  strokePoly(c,deck,'#b7bfc0',2*z);
+  for(const [i,[,id]] of bridgeTracks.entries()){
+    const [x,y]=anchors[i], {kind,aspect}=signalDisplay(id);
+    const sc=Math.min(k,1.05*z);
+    hits.unshift({type:'signal',id,...drawSignalFigure(c,cm,id,'signal',x,y-8*z,kind,aspect,sc,k,id,true)});
   }
 }
 function drawScene(c, cm) {
@@ -3724,9 +3839,15 @@ function drawScene(c, cm) {
     c.fillStyle = '#16130e'; c.fillText('BUDAPEST-KELETI', tx, ty + 1);
     hits.push({ type: 'station', x: tx, y: ty, rx: tw / 2, ry: fs });
     const lab = (txt, x, y) => { const [a, b] = W2S(cm, x, y); const f2 = Math.round(clamp(11 * k, 9, 13)); c.font = `700 ${f2}px "Courier New", monospace`; const w2 = c.measureText(txt).width; c.fillStyle = '#16130eb0'; c.fillRect(a - w2 / 2 - 3, b - f2 * 0.7, w2 + 6, f2 * 1.4); c.fillStyle = '#f1e6c4'; c.fillText(txt, a, b + 0.5); };
+    if(z>.21) {
+      lab('Arena Mall',3220,552); lab('MTK Sportpark',5220,580);
+      lab('Asztalos Sándor út',5820,980); lab('Ciprus utca',6190,1332);
+      lab('Hungária kocsiszín',6255,1480); lab('MTK edzőpályák',5510,1490);
+      lab('Salgótarjáni utca',6300,1810);
+    }
     lab('Baross tér', 170, 236); lab('Rákóczi út', 110, 40); lab('Thököly út', 820, -230); lab('Verseny utca', 2000, -192);
-    lab('Kerepesi út', 1300, 300); lab('Kerepesi út', 4000, 324); lab('Dózsa György út', 4200, -256); lab('Puskás Aréna', 3320, -310);
-    lab('Papp László Sportaréna', 5780, 40); lab('Fiumei úti sírkert', 2800, 430); lab('kocsiszín', 3400, -60); lab('fordítókorong', 4380, -76);
+    lab('Kerepesi út', 1300, 300); lab('Kerepesi út', 4000, 324); lab('Dózsa György út', 4200, -256); lab('Puskás Aréna', 4110, -460);
+    lab('Papp László Sportaréna', 5780, 40); lab('Fiumei úti sírkert', 3200, 820); lab('Keleti fűtőház', 2860, -88); lab('fordítókorong', 4380, -76);
   }
   for (const L of Object.values(LINES)) {
     if (!L.dir) continue;
@@ -3740,7 +3861,7 @@ function drawScene(c, cm) {
   }
   for (const [lk, txt] of [['KFb', 'KŐBÁNYA FELSŐ ▼ (80a, 120a)'], ['FVb', 'FERENCVÁROS ▼ (1)']]) {
     const L = LINES[lk], al = L.side === 'W' ? 'left' : 'right';
-    const [x, y] = W2S(cm, ...(lk === 'KFb' ? [6250, 420] : [5440, 470]));
+    const [x, y] = W2S(cm, ...(lk === 'KFb' ? [6370, 2000] : [6100, 2000]));
     const fs = Math.round(clamp(15 * k, 11, 20));
     c.font = `700 ${fs}px "Courier New", monospace`; c.textAlign = al; c.textBaseline = 'bottom';
     const tw = c.measureText(txt).width, bx = al === 'left' ? x - 4 : x - tw - 4, by = y - 28 * k - fs - 2;
@@ -3756,10 +3877,11 @@ function drawScene(c, cm) {
       c.fillStyle = late ? '#ffb347' : '#c9bd9a'; c.fillText(s, x, ry);
     });
   }
-  for (const id in SIGS) hits.unshift({ type: 'signal', id, ...drawSignal(c, cm, id, k) });
+  for (const id in SIGS) if (!(SIGS[id].kind === 'entry' && !SIGS[id].inter)) hits.unshift({ type: 'signal', id, ...drawSignal(c, cm, id, k) });
   const running = trains.filter(tr => tr.state === 'run' || tr.parked);
   for (const tr of running) drawTrain(c, cm, tr, k);
   drawModelBridge(c, cm, true);
+  drawEntryBridge(c,cm,k,hits);
   drawBaleset(c, cm, k);
   for (const tr of running) drawTrainLabel(c, cm, tr, k, hits);
   hitCache.set(c.canvas, hits);
@@ -6993,7 +7115,7 @@ function clampCam(cm) {
   if (isPaged()) cm.z = Math.max(cm.z, cm.h / (modelBottom - modelTop), cm.w / MAPW);
   const hw = cm.w / 2 / cm.z, hh = cm.h / 2 / cm.z;
   cm.x = 2 * hw >= MAPW ? MAPW / 2 : clamp(cm.x, hw, MAPW - hw);
-  cm.y = 2 * hh >= modelBottom - modelTop ? Math.min((modelTop + modelBottom) / 2, 70) : clamp(cm.y, modelTop + hh, modelBottom - hh);
+  cm.y = 2 * hh >= modelBottom - modelTop ? (modelTop + modelBottom) / 2 : clamp(cm.y, modelTop + hh, modelBottom - hh);
 }
 function autoCamera(real) {
   if (follow || !camAuto) return;
@@ -7049,19 +7171,21 @@ function setViewButton(mode) {
   if (mapMode === mode) return;
   mapMode = mode;
   $('#btnFit').setAttribute('aria-pressed', mode === 'station');
+  $('#btnSouth').setAttribute('aria-pressed',mode==='south');
   $('#btnLine').setAttribute('aria-pressed', mode === 'line');
   $('#btnHouse').setAttribute('aria-pressed', mode === 'building');
 }
 function fit(mode) {
   follow = null;
   setViewButton(mode);
+  if (mode === 'south') { cam.x=5790; cam.y=1160; cam.z=Math.min(cam.w/1360,cam.h/1850); return; }
   if (mode === 'start') {
     cam.x = 1500; cam.y = 100;
     cam.z = Math.max(Math.min(cam.w / 2600, cam.h / 320), cam.h / (modelBottom - modelTop));
     return;
   }
   cam.x = mode === 'line' ? MAPW / 2 : mode === 'building' ? 520 : 1900;
-  cam.y = mode === 'building' ? 90 : mode === 'line' ? 120 : 100;
+  cam.y = mode === 'building' ? 90 : mode === 'line' ? (modelTop+modelBottom)/2 : 100;
   if (mode === 'line') cam.z = cam.w / (MAPW + 100);
   else if (mode === 'building') cam.z = Math.min(cam.w / 900, cam.h / 420);
   else cam.z = Math.max(Math.min(cam.w / 3800, cam.h / 420), cam.h / (modelBottom - modelTop));
@@ -7143,6 +7267,7 @@ function fitSmooth(mode) {
   camGlide = to; camHold(); setViewButton(mode);
 }
 $('#btnFit').onclick = () => fitSmooth('station');
+$('#btnSouth').onclick = () => fitSmooth('south');
 $('#btnLine').onclick = () => fitSmooth('line');
 $('#btnHouse').onclick = () => fitSmooth('building');
 $('#zoomOut').onclick = () => zoomMap(0.75);
