@@ -3267,451 +3267,789 @@ function drawTiles(c, cm, cache, tag, paint) {
   }
   c.restore();
 }
-const M0_TRAFFIC = (() => {
-  let seed = 4711; const r = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-  const cols = ['#9d493b', '#d1c6a3', '#486887', '#bcc1af', '#6f7f52', '#c9a23a', '#3c4648', '#e4e0d2', '#7b2f2a'];
-  const trailers = ['#d8d4c4', '#b9c2c4', '#8c3b30', '#3f5f7a', '#c7a24a', '#6d7468', '#e9e6da'];
-  const cabs = ['#b33a2a', '#2f5f8f', '#e4e0d2', '#3c4648', '#c9a23a', '#3d7a52'];
-  const lanes = [];
-  for (const side of [-1, 1]) for (const outer of [true, false]) {
-    const list = []; let pos = r() * 120;
-    const loop = outer ? 2600 : 3000;
-    while (pos < loop - 70) {
-      const truck = outer ? r() < 0.55 : r() < 0.08;
-      const len = truck ? 26 + r() * 8 : 10.5 + r() * 3;
-      list.push({ pos, truck, len, col: truck ? trailers[Math.floor(r() * trailers.length)] : cols[Math.floor(r() * cols.length)], cab: cabs[Math.floor(r() * cabs.length)] });
-      pos += len + (outer ? 35 + r() * 170 : 55 + r() * 280);
-    }
-    lanes.push({ side, off: side * (13 + (outer ? 3.9 : -3.9)), v: outer ? 30 : 44, loop, list });
-  }
-  return lanes;
-})();
-const ROAD_W = [7, 9, 15];
-const RAIL_BOX = EDGES.map(e => {
-  const xs = e.pts.map(p => p[0]), ys = e.pts.map(p => p[1]);
-  return { pts: e.pts, l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
-});
-const DECOR_RAILS = [
-  ...[0, 1, 2, 3, 4, 5, 6, 7].map(k => [[2540, 48], [2640 + k * 34, 36 - k * 12], [4300 - k * 40, 36 - k * 12]]),
-  ...[0, 1, 2, 3, 4].map(k => [[2160, 158], [2260 + k * 30, 172 + k * 12], [3900 - k * 60, 172 + k * 12]]),
-];
-function nearRail(x, y, m) {
-  for (const b of RAIL_BOX) if (x > b.l - m && x < b.r + m && y > b.t - m && y < b.b + m && modelDistance(x, y, b.pts) < m) return true;
-  return DECOR_RAILS.some(p => modelDistance(x, y, p) < m);
-}
-function roadOf([type, pts]) { return { type, pts, left: Math.min(...pts.map(p => p[0])), right: Math.max(...pts.map(p => p[0])) }; }
-const THOKOLY = [[380, -84], [700, -170], [1000, -260], [1460, modelTop]];
-const VERSENY = [[700, -170], [1600, -176], [2600, -184], [3600, -192], [4500, -200]];
-const KEREPESI = [[380, 268], [1200, 280], [2200, 290], [3400, 300], [4600, 310], [5400, 318], [6400, 330]];
-const DOZSA = [[2500, -400], [3400, -300], [4300, -238], [4900, -170], [5380, -60], [5640, 120], [5800, 322]];
+const KEREPESI = [[0, 352], [180, 318], [330, 284], [1200, 288], [2200, 296], [3400, 304], [4600, 312], [5400, 320], [6400, 334]];
 const yAtPts = (pts, x) => { for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i]; return ay + (by - ay) * (x - ax) / (bx - ax); } return pts.at(-1)[1]; };
-const modelRoads = [
-  [1, [[5660,321],[5668,520],[5730,748],[5830,1032],[5940,1330],[6050,1600],[6150,1770],[6220,1830],[6400,1830]]],
-  [1, [[5760,834],[6400,815]]], [1, [[5950,1358],[6400,1318]]],
-  [2, THOKOLY], [1, VERSENY], [2, KEREPESI], [2, DOZSA],
-  [2, [[0, 64], [200, 64], [330, 64]]],
-  [1, [[0, -230], [200, -170], [380, -84]]],
-  [1, [[0, 330], [200, 300], [380, 268]]],
-  [1, [[330, -84], [330, 268]]],
-  [1, [[380, 300], [540, 400], [640, 560]]],
-].map(roadOf);
-(() => {
-  const add = (t, pts) => modelRoads.push(roadOf([t, pts]));
-  for (const x of [1000, 1300, 1600, 1900, 2200]) add(1, [[x, yAtPts(VERSENY, x)], [x - 4, modelTop]]);
-  for (const y of [-260, -340]) add(1, [[1000, y], [2600, y - 8]]);
-  for (const x of [700, 900, 1100, 1300, 1500]) add(1, [[x, yAtPts(KEREPESI, x)], [x + 6, 560]]);
-  for (const y of [380, 470]) add(1, [[540, y], [1500, y + 4]]);
-  for (let x = 4500; x < 6400; x += 170) if (x < 5090 || x > 5900) add(1, [[x, yAtPts(KEREPESI, x)], [x + 8, 560]]);
-  for (const y of [400, 480]) { add(1, [[4300, y], [5080, y + 4]]); add(1, [[5900, y + 6], [6400, y + 10]]); }
-  add(1, [[5080,yAtPts(KEREPESI,5080)],[5080,560],[4508,560]]);
-  for (let x = 5900; x < 6400; x += 160) add(1, [[x, yAtPts(DOZSA, Math.min(x, 5800)) - 400], [x, 300]]);
+const modelM0 = KEREPESI.filter(([x]) => x > 4500 && x < 6000);
+const THOKOLY = [[330, -90], [520, -136], [760, -210], [1000, -290], [1250, -420], [1480, -680]];
+const DOZSA = [[1880, -680], [2000, -520], [2160, -384], [2400, -300], [3000, -282], [3600, -274], [4300, -266], [4900, -254], [5300, -236], [5560, -180], [5700, -60], [5770, 120], [5790, 300]];
+const VERSENY = [[1000, -290], [1600, -306], [2280, -330]];
+const FIUMEI = [[330, 284], [345, 420], [360, 700], [372, 1100], [384, 1500], [396, 1840], [430, 1950], [600, 1985], [2500, 1975], [4800, 1952], [5880, 1918]];
+const RAKOCZI = [[0, 64], [330, 64]];
+const BAROSS_FRONT = [[330, -90], [338, 100], [330, 284]];
+const BAROSS_N = [[0, -200], [170, -150], [330, -90]];
+const ASZTALOS = [[5660, 322], [5668, 520], [5730, 748], [5830, 1032], [5940, 1330], [6050, 1600], [6150, 1770], [6220, 1830], [6400, 1830]];
+const IFJUSAG = [[5440, -680], [5440, -214]];
+const KF_BAND = [offsetPoly(MAIN_C, 47), offsetPoly(MAIN_C, -47)];
+function crossX(line, y) {
+  for (let i = 1; i < line.length; i++) {
+    const [ax, ay] = line[i - 1], [bx, by] = line[i];
+    if ((ay - y) * (by - y) <= 0 && ay !== by) return ax + (bx - ax) * (y - ay) / (by - ay);
+  }
+  return null;
+}
+const BRIDGE = (() => {
+  const at = o => { const xs = KF_BAND.map(b => crossX(b, yAtPts(KEREPESI, 5470) + o)); return [Math.min(...xs), Math.max(...xs)]; };
+  const trusses = [-23, 0, 23].map(o => { const [a, b] = at(o); return { o, x0: a - 10, x1: b + 10 }; });
+  const x0 = Math.min(...trusses.map(t => t.x0)) - 26, x1 = Math.max(...trusses.map(t => t.x1)) + 26;
+  return { x0, x1, trusses };
 })();
-const LANDUSE = [
-  ['#9b9a8c', [[0, modelTop], [1460, modelTop], [380, -84], [0, -100]]],
-  ['#9e9b8b', [[1460, modelTop], [2500, modelTop], [2600, -184], [700, -170]]],
-  ['#a29e8f', [[0, 330], [380, 268], [1500, 282], [1500, 560], [0, 560]]],
-  ['#7f9468', [[1540, 284], [4200, 306], [4200, 560], [1540, 560]]],
-  ['#a39f8d', [[4240, 308], [6400, 330], [6400, 560], [4240, 560]]],
-  ['#b8b2a0', [[0, -96], [380, -84], [380, 268], [0, 330]]],
-  ['#8f8a78', [[700, -168], [4500, -198], [4500, -24], [1000, -24]]],
-  ['#9a9786', [[4500, -200], [4900, -170], [5380, -60], [5640, 120], [5800, 322], [6400, 330], [6400, modelTop], [2500, modelTop]]],
-];
-const HALLS = [
-  [1300, -330, 620, 140, '#b8ad96'], [2000, -320, 360, 120, '#a7a9a3'], [1040, -150, 240, 70, '#a2a49c'],
-  [3700, -170, 380, 40, '#8f9799'], [4150, -176, 280, 46, '#a0a4a2'], [2500, -160, 280, 40, '#9ea6a6'],
-  [4700, -330, 360, 130, '#a9a69a'], [5150, -360, 300, 150, '#9fa5a4'], [5900, -380, 420, 150, '#a6a49a'],
-  [2400, 214, 260, 48, '#aeb0aa'], [3300, 224, 300, 44, '#a3a8a6'], [3900, 228, 300, 48, '#9aa1a3'],
-];
-const CITY = (() => {
-  const out = [], rand = modelRandom(7731);
-  for (let k = 0; k < 4; k++) for (let x = 20; x < 360; x += 115) {
-    const top = -100 - (k + 1) * 76 + 10;
-    if (top < modelTop + 4) continue;
-    out.push([x, top, 100, 54, Math.floor(rand() * 4)]);
+function polyLen(pts) { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; }
+function polySliceX(pts, x0, x1) {
+  const out = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    const cut = x => [x, ay + (by - ay) * (x - ax) / (bx - ax)];
+    if (ax >= x0 && ax <= x1) out.push([ax, ay]);
+    for (const xc of [x0, x1]) if ((ax - xc) * (bx - xc) < 0) out.push(cut(xc));
   }
-  for (const [x0, x1] of [[380, 1000]]) for (let x = x0; x < x1; x += 120) for (let y = -390; y < -110; y += 74) {
-    if (y + 54 > yAtPts(THOKOLY, x + 110) - 12) continue;
-    out.push([x + 8, y, 104, 54, Math.floor(rand() * 4)]);
-  }
-  for (const [x, y, w, h] of [[20, 350, 140, 90], [190, 330, 150, 100], [20, 460, 150, 90], [190, 450, 140, 100]]) out.push([x, y, w, h, Math.floor(rand() * 4)]);
-  for (let x = 540; x < 1500; x += 200) for (const [y, h] of [[300, 70], [392, 70], [482, 70]]) {
-    const top = Math.max(y, yAtPts(KEREPESI, x + 100) + 12);
-    out.push([x + 14, top, 172, h - (top - y), Math.floor(rand() * 4)]);
-  }
-  for (const x of [1000, 1300, 1600, 1900]) out.push([x + 12, -250, 276, 70, Math.floor(rand() * 4)]);
+  const [lx, ly] = pts.at(-1); if (lx >= x0 && lx <= x1) out.push([lx, ly]);
   return out;
-})();
-const trainingPitches = [[5220,795,173,255],[5380,1110,174,265],[5475,1460,164,255],[5660,1550,112,180]];
-const sportparkBounds = [5096,339,5478,728];
-const SPECIAL = [[0, -110, 400, 330], [500, -70, 1300, 270], [3820,-640,4390,-285], [2350,318,4150,620], [4300,325,5090,570], sportparkBounds, ...trainingPitches.map(([x,y,w,h])=>[x-5,y-5,x+w+5,y+h+5]), [5660, 40, 5900, 220]];
+}
+function sidePoly(pts, d) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [p[0] - (b[1] - a[1]) / l * d, p[1] + (b[0] - a[0]) / l * d];
+  });
+}
+const CAR_COLS = ['#9d493b', '#d1c6a3', '#486887', '#bcc1af', '#e9e7e0', '#c9a23a', '#3c4648', '#f2f1ec', '#7b2f2a', '#2d2f33', '#8e9497', '#55606a', '#a0302a', '#2f4f73'];
+function makeTraffic(path, lanes, seed, rate, opts = {}) {
+  let s = seed; const r = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const total = polyLen(path), segs = []; let acc = 0;
+  for (let i = 1; i < path.length; i++) { const d = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); segs.push([path[i - 1], path[i], d, acc]); acc += d; }
+  const xs = path.map(p => p[0]), ys = path.map(p => p[1]);
+  const L = lanes.map(([off, down, kind]) => {
+    const loop = total + 200 + r() * 260, list = []; let pos = r() * 140;
+    while (pos < loop - 80) {
+      let v;
+      if (kind === 'tram') v = { tram: true, len: 54, col: '#f2c230' };
+      else {
+        const k = r();
+        v = k < (opts.bus || .04) ? { bus: true, len: 18, col: opts.trolley && r() < .6 ? '#c8342b' : '#2a62a8', trolley: opts.trolley } :
+          k < (opts.bus || .04) + (opts.truck || .05) ? { truck: true, len: 16 + r() * 8, col: ['#d8d4c4', '#b9c2c4', '#e9e6da', '#3f5f7a'][Math.floor(r() * 4)], cab: ['#b33a2a', '#2f5f8f', '#e4e0d2', '#3c4648'][Math.floor(r() * 4)] } :
+          opts.taxi && r() < .12 ? { len: 10.5, col: '#f2cf2a' } : { len: 9.6 + r() * 2.4, col: CAR_COLS[Math.floor(r() * CAR_COLS.length)] };
+      }
+      list.push({ pos, ...v });
+      pos += v.len + (kind === 'tram' ? 900 + r() * 900 : (22 + r() * 190) / rate);
+    }
+    return { off, down, v: kind === 'tram' ? 9 : kind === 'slow' ? 9 : 13, loop, list };
+  });
+  return { path, segs, total, lanes: L, box: [Math.min(...xs) - 30, Math.min(...ys) - 30, Math.max(...xs) + 30, Math.max(...ys) + 30], skip: opts.skip };
+}
+const TRAFFIC = [
+  makeTraffic(KEREPESI, [[16, true], [10.5, true], [5, true], [-16, false], [-10.5, false], [-5, false]], 4711, 1.25, { truck: .07, bus: .03, skip: [BRIDGE.x0, BRIDGE.x1] }),
+  makeTraffic(DOZSA, [[9.5, true], [4, true], [-9.5, false], [-4, false]], 5123, 1, { bus: .06 }),
+  makeTraffic(THOKOLY, [[9.5, true], [4, true], [-9.5, false], [-4, false]], 6217, 1, { bus: .1, trolley: true }),
+  makeTraffic(RAKOCZI, [[9.5, true], [4, true], [-9.5, false], [-4, false]], 7311, 1, { bus: .06 }),
+  makeTraffic(FIUMEI, [[13, true], [8, true], [-13, false], [-8, false], [2.6, true, 'tram'], [-2.6, false, 'tram']], 8423, .9, { bus: .04 }),
+  makeTraffic(BAROSS_FRONT, [[3.2, true, 'slow'], [-3.2, false, 'slow']], 9533, .7, { taxi: true, bus: .12 }),
+  makeTraffic(BAROSS_N, [[5, true], [-5, false]], 9811, .8, { taxi: true }),
+  makeTraffic(ASZTALOS, [[3, true, 'slow'], [-3, false, 'slow']], 10627, .45, { truck: .18 }),
+  makeTraffic(VERSENY, [[3, true, 'slow'], [-3, false, 'slow']], 11731, .4, { truck: .12 }),
+  makeTraffic(IFJUSAG, [[3, true, 'slow'], [-3, false, 'slow']], 12841, .4, {}),
+];
+const KEREPESI_TRAFFIC = TRAFFIC[0];
+function modelCar(c, x, y, a, col, len) {
+  const w = 4.6;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1, -len / 2 + 1.2, w, len, '#1e26217a');
+  roundRect(c, -w / 2, -len / 2, w, len, 1.4); c.fillStyle = col; c.fill();
+  modelRect(c, -w / 2 + .6, -len * .22, w - 1.2, len * .26, '#26343c');
+  modelRect(c, -w / 2 + .7, len * .14, w - 1.4, len * .14, '#3a4a52');
+  modelRect(c, -w / 2 + .9, -len * .02, w - 1.8, len * .14, '#ffffff2a');
+  c.restore();
+}
+function modelTruck(c, x, y, a, body, cab, len) {
+  const w = 5.2, cl = 4.6;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1.2, -len / 2 + 1.4, w, len, '#1e26217a');
+  roundRect(c, -w / 2, -len / 2 + cl + .7, w, len - cl - .7, .7); c.fillStyle = body; c.fill();
+  modelRect(c, -w / 2 + .5, -len / 2 + cl + 1.4, w - 1, .5, '#00000026');
+  roundRect(c, -w * .46, -len / 2, w * .92, cl, 1.1); c.fillStyle = cab; c.fill();
+  modelRect(c, -w * .36, -len / 2 + .8, w * .72, 1.2, '#263e46');
+  c.restore();
+}
+function modelBus(c, x, y, a, col, len, trolley) {
+  const w = 5;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1.2, -len / 2 + 1.4, w, len, '#1e26217a');
+  roundRect(c, -w / 2, -len / 2, w, len, 1); c.fillStyle = col; c.fill();
+  modelRect(c, -w / 2 + .6, -len / 2 + 1.6, w - 1.2, len - 3.2, '#d9dfe2');
+  for (let k = -len / 2 + 3.5; k < len / 2 - 3; k += 3.4) modelRect(c, -1.3, k, 2.6, 1.4, '#8f9aa0');
+  modelRect(c, -w * .38, -len / 2 + .4, w * .76, 1.2, '#263e46');
+  if (trolley) { strokePoly(c, [[-1, -1], [-1, -len * .9]], '#2a2c2c', .5); strokePoly(c, [[1, -1], [1, -len * .9]], '#2a2c2c', .5); }
+  c.restore();
+}
+function modelTram(c, x, y, a, len) {
+  const w = 5.2, n = 4, sl = len / n;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1.2, -len / 2 + 1.4, w, len, '#1e26217a');
+  for (let i = 0; i < n; i++) {
+    const y0 = -len / 2 + i * sl;
+    roundRect(c, -w / 2, y0 + .3, w, sl - .6, i === 0 || i === n - 1 ? 1.6 : .5); c.fillStyle = '#f2c230'; c.fill();
+    modelRect(c, -w / 2 + .7, y0 + 1, w - 1.4, sl - 2, '#d9dcd6');
+    modelRect(c, -.4, y0 + 1, .8, sl - 2, '#9aa0a0');
+  }
+  modelRect(c, -w * .38, -len / 2 + .4, w * .76, 1.2, '#263e46');
+  modelRect(c, -w * .38, len / 2 - 1.6, w * .76, 1.2, '#263e46');
+  c.restore();
+}
+const VEH_SPRITES = new Map();
+function vehSprite(v) {
+  const key = `${v.tram ? 't' : v.truck ? 'k' + v.cab : v.bus ? 'b' + (v.trolley ? 1 : 0) : 'c'}${v.col}${Math.round(v.len)}`;
+  let sp = VEH_SPRITES.get(key);
+  if (sp) return sp;
+  const S = 6, w = 9, h = Math.round(v.len) + 4, cv = document.createElement('canvas');
+  cv.width = w * S; cv.height = h * S;
+  const c = cv.getContext('2d');
+  c.scale(S, S); c.translate(w / 2 - .6, h / 2 - .7);
+  const len = Math.round(v.len);
+  if (v.tram) modelTram(c, 0, 0, 0, len);
+  else if (v.truck) modelTruck(c, 0, 0, 0, v.col, v.cab, len);
+  else if (v.bus) modelBus(c, 0, 0, 0, v.col, len, v.trolley);
+  else modelCar(c, 0, 0, 0, v.col, len);
+  sp = { cv, w, h, dx: -w / 2 + .6, dy: -h / 2 + .7 };
+  VEH_SPRITES.set(key, sp);
+  return sp;
+}
+function drawTraffic(c, T, x0, y0, x1, y1, inside) {
+  const [bl, bt, br, bb] = T.box;
+  if (br < x0 || bl > x1 || bb < y0 || bt > y1) return;
+  const { segs, total } = T, M = c.getTransform(), z = M.a;
+  for (const lane of T.lanes) for (const v of lane.list) {
+    const along = (((v.pos + now * lane.v) % lane.loop) + lane.loop) % lane.loop - 40;
+    if (along < -30 || along > total + 30) continue;
+    const m = clamp(lane.down ? along : total - along, 0, total);
+    let g = segs[0]; for (const s of segs) { g = s; if (m <= s[3] + s[2]) break; }
+    const t = clamp((m - g[3]) / g[2], 0, 1), [ax, ay] = g[0], [bx, by] = g[1], nx = -(by - ay) / g[2], ny = (bx - ax) / g[2];
+    const x = ax + (bx - ax) * t + nx * lane.off, y = ay + (by - ay) * t + ny * lane.off;
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+    if (T.skip && (x > T.skip[0] && x < T.skip[1]) !== !!inside) continue;
+    const ang = Math.atan2(by - ay, bx - ax) + Math.PI / 2 + (lane.down ? 0 : Math.PI), co = Math.cos(ang) * z, si = Math.sin(ang) * z;
+    const sp = vehSprite(v);
+    c.setTransform(co, si, -si, co, M.e + x * z, M.f + y * z);
+    c.drawImage(sp.cv, sp.dx, sp.dy, sp.w, sp.h);
+  }
+  c.setTransform(M);
+}
+const KR = { av: 40, blv: 26, tram: 34, st: 11, sv: 7 };
+const modelRoads = [];
+const addRoad = (kind, pts, name) => modelRoads.push({ kind, pts, name, l: Math.min(...pts.map(p => p[0])) - 30, r: Math.max(...pts.map(p => p[0])) + 30, t: Math.min(...pts.map(p => p[1])) - 30, b: Math.max(...pts.map(p => p[1])) + 30 });
+addRoad('av', polySliceX(KEREPESI, -10, BRIDGE.x0 + 6), 'ker');
+addRoad('av', polySliceX(KEREPESI, BRIDGE.x1 - 6, 6410), 'ker');
+addRoad('blv', DOZSA); addRoad('blv', THOKOLY); addRoad('blv', RAKOCZI); addRoad('tram', FIUMEI);
+addRoad('st', BAROSS_FRONT); addRoad('st', [[0, -200], [170, -150], [330, -90]]); addRoad('st', [[0, 352], [180, 318], [330, 284]]);
+addRoad('st', VERSENY); addRoad('st', ASZTALOS); addRoad('st', IFJUSAG);
+addRoad('st', [[5759, 834], [6400, 815]]); addRoad('st', [[5951, 1358], [6400, 1318]]);
+addRoad('st', [[716, 290], [722, 610]]); addRoad('st', [[345, 470], [716, 462]]); addRoad('st', [[1960, 298], [1962, 612], [3350, 612], [3352, 302]]);
+addRoad('st', [[4930, 312], [4930, 1940]]); addRoad('sv', [[1290, 320], [1950, 322]]);
+addRoad('st', [[5780, -240], [6400, -250]]); addRoad('st', [[5800, 70], [6400, 66]]);
+const hash2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function vnoise(x, y, s) { const gx = Math.floor(x / s), gy = Math.floor(y / s), fx = x / s - gx, fy = y / s - gy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const a = hash2(gx, gy), b = hash2(gx + 1, gy), c = hash2(gx, gy + 1), d = hash2(gx + 1, gy + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+const CANOPY = (x, y) => vnoise(x, y, 170) * .6 + vnoise(x + 999, y, 55) * .3 + vnoise(x, y + 777, 19) * .1;
+const CEMETERY = [[410, 640], [4910, 640], [4910, 1860], [4200, 1938], [440, 1938], [410, 1880]];
+const CEM_PATHS = [
+  [[410, 980], [4910, 980]], [[410, 1400], [4910, 1400]], [[1100, 640], [1100, 1938]], [[2100, 640], [2100, 1938]], [[3200, 640], [3200, 1938]], [[4200, 640], [4200, 1938]],
+  [[410, 640], [1900, 1500]], [[3500, 640], [1900, 1500]], [[1900, 1500], [1000, 1938]], [[1900, 1500], [3000, 1938]], [[3200, 1150], [4910, 700]], [[3200, 1150], [4600, 1938]], [[410, 1300], [1900, 1500]],
+];
+function inPoly(x, y, P) { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r; } return r; }
+function modelTree(c, x, y, r, kind) { const d = 2.6 * r; modelOval(c, x + d * .2, y + d * .08, d * .34, d * .17, '#1d281f55', -.35); c.drawImage(modelTreeSprites[kind], x - d * .43, y - d * .55, d, d); }
+function treeRow(c, pts, step, r, seed, kinds = [0, 2, 4]) {
+  const rand = modelRandom(seed);
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay);
+    for (let d = step / 2; d < len; d += step) modelTree(c, ax + (bx - ax) * d / len, ay + (by - ay) * d / len, r * (.8 + rand() * .4), kinds[Math.floor(rand() * kinds.length)]);
+  }
+}
+function treeArea(c, l, t, w, h, n, seed, rmin = 4, rmax = 9, test) {
+  const rand = modelRandom(seed);
+  for (let i = 0; i < n; i++) { const x = l + rand() * w, y = t + rand() * h, r = rmin + rand() * (rmax - rmin), k = Math.floor(rand() * 5); if (!test || test(x, y)) modelTree(c, x, y, r, k); }
+}
+function roofGable(c, x, y, w, h, col, ridgeAlong = w > h) {
+  modelRect(c, x + 4, y + 5, w, h, '#1d28234d');
+  modelRect(c, x, y, w, h, shadeHex(col, .74));
+  if (ridgeAlong) { modelRect(c, x + 1, y + 1, w - 2, h / 2 - 1, shadeHex(col, 1.12)); modelRect(c, x + 1, y + h / 2, w - 2, h / 2 - 1, col); strokePoly(c, [[x + 1, y + h / 2], [x + w - 1, y + h / 2]], shadeHex(col, .62), .8); }
+  else { modelRect(c, x + 1, y + 1, w / 2 - 1, h - 2, shadeHex(col, 1.12)); modelRect(c, x + w / 2, y + 1, w / 2 - 1, h - 2, col); strokePoly(c, [[x + w / 2, y + 1], [x + w / 2, y + h - 1]], shadeHex(col, .62), .8); }
+}
+function modelFlat(c, x, y, w, h, col, seed = 1, shadow = 6) {
+  modelRect(c, x + shadow * .7, y + shadow, w, h, '#1d282352');
+  modelRect(c, x, y, w, h, shadeHex(col, .78));
+  modelRect(c, x + 1.6, y + 1.6, w - 3.2, h - 3.2, col);
+  const rand = modelRandom(seed);
+  for (let i = 0; i < Math.floor(w * h / 2600); i++) { const hx = x + 6 + rand() * (w - 18), hy = y + 6 + rand() * (h - 16); modelRect(c, hx + 1.2, hy + 1.2, 7, 5, '#2e353255'); modelRect(c, hx, hy, 7, 5, '#c8cac3'); modelRect(c, hx + 1.5, hy + 1.2, 4, 2.4, '#8b918e'); }
+}
+const BLOCK_ROOFS = ['#b8653f', '#c4734c', '#a95a3c', '#bd7a52', '#9f5d45', '#c98a5f', '#8f8a82', '#a1764f'];
+function drawBlock(c, x, y, w, h, seed) {
+  const rand = modelRandom(seed), d = Math.min(24, Math.min(w, h) * .3);
+  modelRect(c, x + 6, y + 8, w, h, '#1d282352');
+  modelRect(c, x, y, w, h, '#5a5046');
+  const parts = [];
+  let xx = x;
+  while (xx < x + w - 4) { const pw = Math.min(x + w - xx, 26 + rand() * 46); parts.push([xx, pw, BLOCK_ROOFS[Math.floor(rand() * BLOCK_ROOFS.length)], rand()]); xx += pw; }
+  for (const [px, pw, col, k] of parts) {
+    for (const [ty, th] of [[y, d], [y + h - d, d]]) {
+      modelRect(c, px + .5, ty + .5, pw - 1, th / 2, shadeHex(col, ty === y ? 1.1 : .92));
+      modelRect(c, px + .5, ty + th / 2, pw - 1, th / 2 - .5, shadeHex(col, ty === y ? .86 : 1.04));
+      if (k > .55) for (let wx = px + 5; wx < px + pw - 5; wx += 9) modelRect(c, wx, ty + (ty === y ? 2 : th - 4.5), 3, 2.3, '#4a3a30');
+    }
+    strokePoly(c, [[px, y], [px, y + d]], '#4a3a30aa', .6); strokePoly(c, [[px, y + h - d], [px, y + h]], '#4a3a30aa', .6);
+  }
+  const sc = BLOCK_ROOFS[Math.floor(rand() * 6)];
+  for (const sx of [x, x + w - d]) { modelRect(c, sx + .5, y + d, d / 2, h - 2 * d, shadeHex(sc, sx === x ? 1.08 : .9)); modelRect(c, sx + d / 2, y + d, d / 2 - .5, h - 2 * d, shadeHex(sc, sx === x ? .88 : 1.04)); }
+  for (const [ax, ay, bx, by] of [[x, y, x + d, y + d], [x + w, y, x + w - d, y + d], [x, y + h, x + d, y + h - d], [x + w, y + h, x + w - d, y + h - d]]) strokePoly(c, [[ax, ay], [bx, by]], '#3e3028', .7);
+  modelRect(c, x + d, y + d, w - 2 * d, h - 2 * d, '#55574a');
+  modelRect(c, x + d, y + d, w - 2 * d, 3, '#2c2c2690');
+  modelRect(c, x + d, y + d, 3, h - 2 * d, '#2c2c2670');
+  if (w - 2 * d > 24 && h - 2 * d > 24 && rand() < .7) modelTree(c, x + w / 2, y + h / 2 + 2, Math.min(10, (w - 2 * d) * .25), Math.floor(rand() * 5));
+  if (w > 120 && rand() < .5) { modelRect(c, x + w * .5, y + d, 1.2, h - 2 * d, '#3e3028'); }
+}
+function blockGrid(c, l, t, r, b, bw, bh, gap, seed, test) {
+  let s = seed; const out = [];
+  const modelBlock = (c, x, y, w, h, s) => { out.push([x, y, w, h]); drawBlock(c, x, y, w, h, s); };
+  for (let y = t; y + 30 < b; y += bh + gap) for (let x = l; x + 30 < r; x += bw + gap) {
+    let w = Math.min(bw, r - x), h = Math.min(bh, b - y);
+    s += 17;
+    if (test) {
+      const ok = (xx, yy, ww, hh) => test(xx, yy) && test(xx + ww, yy) && test(xx, yy + hh) && test(xx + ww, yy + hh) && test(xx + ww / 2, yy) && test(xx + ww / 2, yy + hh);
+      if (!ok(x, y, w, h)) { if (ok(x, y, w, h * .55)) h = Math.round(h * .55); else if (ok(x, y + h * .45, w, h * .55)) { modelBlock(c, x, y + Math.round(h * .45), w, Math.round(h * .55), s); continue; } else if (ok(x, y, w * .55, h)) w = Math.round(w * .55); else if (ok(x + w * .45, y, w * .55, h)) { modelBlock(c, x + Math.round(w * .45), y, Math.round(w * .55), h, s); continue; } else continue; }
+    }
+    if (w < 40 || h < 40) continue;
+    modelBlock(c, x, y, w, h, s);
+  }
+  return out;
+}
+function frontage(c, path, side, depth, len, gap, seed, test, rects) {
+  for (let i = 1; i < path.length; i++) {
+    const [ax, ay] = path[i - 1], [bx, by] = path[i], L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy * side, ny = ux * side, ang = Math.atan2(uy, ux);
+    for (let d = gap; d + len < L - gap; d += len + gap) {
+      const cx = ax + ux * (d + len / 2) + nx * depth.off, cy = ay + uy * (d + len / 2) + ny * depth.off;
+      const cs = [[-len / 2, -depth.h / 2], [len / 2, -depth.h / 2], [-len / 2, depth.h / 2], [len / 2, depth.h / 2]].map(([p, q]) => [cx + ux * p - uy * q, cy + uy * p + ux * q]);
+      if (!cs.every(([x, y]) => test(x, y))) continue;
+      if (rects.some(([rx, ry, rw, rh]) => cs.some(([x, y]) => x > rx - 6 && x < rx + rw + 6 && y > ry - 6 && y < ry + rh + 6))) continue;
+      c.save(); c.translate(cx, cy); c.rotate(ang); drawBlock(c, -len / 2, -depth.h / 2, len, depth.h, seed + i * 31 + Math.round(d)); c.restore();
+    }
+  }
+}
+function paintRoad(c, rd) {
+  const w = KR[rd.kind], p = rd.pts;
+  strokePoly(c, p, '#3b4438', w + 5, null, 'round');
+  strokePoly(c, p, '#bdb9a6', w + 3, null, 'round');
+  strokePoly(c, p, rd.kind === 'sv' ? '#8a8f88' : '#5f6766', w, null, 'round');
+  if (rd.kind === 'av') {
+    strokePoly(c, p, '#7f9465', 3.6); strokePoly(c, sidePoly(p, -1.8), '#e9e5d0', .5); strokePoly(c, sidePoly(p, 1.8), '#e9e5d0', .5);
+    for (const s of [-1, 1]) { strokePoly(c, sidePoly(p, s * 7.8), '#e9e5d0aa', .55, [6, 7]); strokePoly(c, sidePoly(p, s * 13.2), '#e9e5d0aa', .55, [6, 7]); strokePoly(c, sidePoly(p, s * 18.8), '#e9e5d0', .6); }
+  } else if (rd.kind === 'blv') {
+    strokePoly(c, p, '#e9e5d0', .7); strokePoly(c, p, '#5f6766', .35);
+    for (const s of [-1, 1]) { strokePoly(c, sidePoly(p, s * 6.8), '#e9e5d0aa', .5, [6, 7]); strokePoly(c, sidePoly(p, s * 12), '#e9e5d0', .55); }
+  } else if (rd.kind === 'tram') {
+    strokePoly(c, p, '#7c8a68', 9);
+    for (const s of [-2.6, 2.6]) for (const q of [-.75, .75]) strokePoly(c, sidePoly(p, s + q), '#3b3e3c', .45);
+    for (const s of [-1, 1]) { strokePoly(c, sidePoly(p, s * 10.5), '#e9e5d0aa', .5, [6, 7]); strokePoly(c, sidePoly(p, s * 15.6), '#e9e5d0', .55); }
+  } else if (rd.kind === 'st') strokePoly(c, p, '#e9e5d088', .45, [5, 6]);
+}
+function zebra(c, x, y, w, h, vertical) {
+  for (let k = 0; k < (vertical ? h : w); k += 2.4) vertical ? modelRect(c, x, y + k, w, 1.3, '#ecebe0') : modelRect(c, x + k, y, 1.3, h, '#ecebe0');
+}
+function modelCoaches(c, pts, seed, from, to, palette) {
+  const rand = modelRandom(seed);
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay);
+    if (len < 60) continue;
+    const ang = Math.atan2(by - ay, bx - ax);
+    let d = 8 + rand() * 40;
+    while (d < len - 30) {
+      if (rand() < .22) { d += 40 + rand() * 120; continue; }
+      const x = ax + (bx - ax) * d / len, y = ay + (by - ay) * d / len;
+      if (x < from || x > to) { d += 30; continue; }
+      const n = 2 + Math.floor(rand() * 6), col = palette[Math.floor(rand() * palette.length)];
+      c.save(); c.translate(x, y); c.rotate(ang);
+      for (let k = 0; k < n && d + k * 27 < len - 26; k++) {
+        modelRect(c, k * 27 + 1.5, -2.2, 25.4, 6, '#20282280');
+        modelRect(c, k * 27, -3.4, 25.4, 6.8, col[0]);
+        modelRect(c, k * 27 + .8, -2.4, 23.8, 1.6, col[1]);
+        modelRect(c, k * 27 + .8, .6, 23.8, .9, '#2a313466');
+      }
+      c.restore();
+      d += n * 27 + 30 + rand() * 120;
+    }
+  }
+}
+const COACHES = [[['#2d5d93', '#9db7cf']], [['#2d5d93', '#9db7cf']], [['#3d6f9e', '#cfd8de']], [['#a8382d', '#d9dcdc']], [['#c9ccc8', '#7a8790']], [['#5b6e3f', '#b7c09c']]].map(a => a[0]);
+const LOCOS = [['#c33a2f', '#e6e1d6'], ['#2b5a8e', '#d7d9d4'], ['#2e6b4a', '#d8c84a'], ['#d6c24a', '#3c4648'], ['#8a2f2a', '#e0d8c8']];
+function modelLoco(c, x, y, ang, k) {
+  const [a, b] = LOCOS[k % LOCOS.length];
+  c.save(); c.translate(x, y); c.rotate(ang);
+  modelRect(c, 1.5, -2.2, 19, 6, '#20282280'); roundRect(c, 0, -3.5, 19, 7, 1.6); c.fillStyle = a; c.fill();
+  modelRect(c, 2, -1.2, 15, 2.4, b); modelRect(c, .4, -2.4, 1.6, 4.8, '#263e46'); modelRect(c, 17, -2.4, 1.6, 4.8, '#263e46');
+  c.restore();
+}
+function modelDecorRails(c, pts) {
+  strokePoly(c, pts, '#7f7867', 12, null, 'round');
+  strokePoly(c, pts, '#a09883', 9.4, null, 'round');
+  strokePoly(c, pts, '#5c5244', 8.4, [1.8, 4.2]);
+  for (const side of [-1, 1]) { const p = offsetPoly(pts, side * 2.05); strokePoly(c, p, '#3e423f', 1.3); strokePoly(c, p.map(([x, y]) => [x, y - .25]), '#b9bba9', .5); }
+}
+const NORTH_FAN = [0, 1, 2, 3, 4, 5].map(k => [[1360, 14], [1460, 2 - k * 4], [1560 + k * 30, -6 - k * 12], [2500 - k * 40, -6 - k * 12]]);
+const DEPOT_N = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [[2540, 48], [2640 + k * 34, 36 - k * 12], [4300 - k * 40, 36 - k * 12]]);
+const SOUTH_FAN = [0, 1, 2, 3, 4].map(k => [[2160, 150], [2260 + k * 30, 172 + k * 12], [3900 - k * 60, 172 + k * 12]]);
+const FUTO_FAN = [0, 1, 2, 3, 4, 5].map(k => k < 4 ? [[4060, 146], [4180 + k * 20, 164 + k * 13], [4700, 164 + k * 13]] : [[4060, 146], [4180 + k * 20, 164 + k * 13], [5040, 164 + k * 13], ...(k === 5 ? [[5110, 250]] : [])]);
+const DECOR_RAILS = [...NORTH_FAN, ...DEPOT_N, ...SOUTH_FAN, ...FUTO_FAN];
+const TURNTABLE = [5136, 262];
 const PLATFORMS = [
   [500, 1240, -9, 10], [500, 1180, 24, 10], [500, 1180, 56, 10], [500, 1300, 80, 18], [500, 1300, 120, 10],
   [500, 1110, 152, 10], [500, 1030, 184, 10], [500, 990, 217, 10],
 ];
-function modelPlatform(c, l, r, y, w) {
+function modelPlatform(c, l, r, y, w, i) {
   modelRect(c, l - 1, y - w / 2 - 1, r - l + 2, w + 2, '#4b5047');
   modelRect(c, l, y - w / 2, r - l, w, '#c9c5b2');
   modelRect(c, l, y - w / 2, r - l, .9, '#f2e7b6');
   modelRect(c, l, y + w / 2 - .9, r - l, .9, '#f2e7b6');
-  const cl = Math.max(l + 440, l + (r - l) * .5), cr = r - 30;
+  const cl = 930, cr = r - 24, rust = i % 3 !== 1;
   if (cr > cl) {
-    modelRect(c, cl + 2, y - w * .3 + 1.6, cr - cl, w * .6, '#2a312b47');
-    modelRect(c, cl, y - w * .3, cr - cl, w * .6, '#7d8a8b');
-    modelRect(c, cl, y - w * .3, cr - cl, w * .2, '#a9b4b2');
-    for (let x = cl + 6; x < cr - 2; x += 18) modelRect(c, x, y - w * .3, .9, w * .6, '#5f6a6a');
+    const top = rust ? '#9b5a42' : '#9aa3a5', hi = rust ? '#b77457' : '#bcc4c4', lo = rust ? '#7b4433' : '#7c8688';
+    modelRect(c, cl + 3, y - w * .42 + 2.4, cr - cl, w * .84, '#2a312b47');
+    modelRect(c, cl, y - w * .42, cr - cl, w * .84, lo);
+    modelRect(c, cl, y - w * .42, cr - cl, w * .42, hi);
+    modelRect(c, cl, y - .2, cr - cl, .6, top);
+    for (let x = cl + 7; x < cr - 2; x += 16) modelRect(c, x, y - w * .42, .8, w * .84, '#00000026');
+    const rand = modelRandom(77 + i);
+    for (let k = 0; k < 5; k++) modelRect(c, cl + rand() * (cr - cl - 30), y - w * .42 + rand() * w * .6, 12 + rand() * 30, 1.4, rust ? '#c98b67' : '#d8dcdc');
   }
-  for (let x = l + 16; x < r - 8; x += 40) modelRect(c, x, y - .6, 2.4, 1.2, '#59605a');
 }
-function modelCityBlock(c, x, y, w, h, roof) {
-  const tones = [['#a8644a', '#c98a68'], ['#8b8378', '#aaa294'], ['#9a6c52', '#bb8f72'], ['#7d817c', '#a3a69f']][roof];
-  modelRect(c, x + 6, y + 6, w, h, '#1d282352');
-  modelRect(c, x, y, w, h, shadeHex(tones[0], .72));
-  modelRect(c, x + 1.5, y + 1.5, w - 3, h - 3, tones[0]);
-  const t = Math.min(16, h * .3);
-  modelRect(c, x + 1.5, y + 1.5, w - 3, t * .45, tones[1]);
-  modelRect(c, x + t, y + t, w - 2 * t, h - 2 * t, '#6f7564');
-  modelRect(c, x + t, y + t, w - 2 * t, 3, '#3f463b88');
-  for (let xx = x + 22; xx < x + w - 10; xx += 26 + (xx * 7 % 9)) modelRect(c, xx, y + t, 1.4, h - 2 * t, shadeHex(tones[0], .6));
-  for (let xx = x + 8; xx < x + w - 8; xx += 14) { modelRect(c, xx, y + 3, 3, 2.4, '#3a3530'); modelRect(c, xx, y + h - 6, 3, 2.4, '#3a3530'); }
-  c.strokeStyle = '#2f2a2480'; c.lineWidth = .8; c.strokeRect(x + .5, y + .5, w - 1, h - 1);
-}
-function modelKeleti(c) {
-  for (const [l, r, y, w] of PLATFORMS) modelPlatform(c, l, r, y, w);
-  modelRect(c, 498, -60, 520, 44, '#2a3029');
-  modelRect(c, 500, -58, 516, 40, '#c7b89a');
-  modelRect(c, 500, -58, 516, 12, '#d9cdb3');
-  for (let x = 512; x < 1010; x += 14) modelRect(c, x, -42, 7, 9, '#7d92a0');
-  modelRect(c, 498, 226, 520, 38, '#2a3029');
-  modelRect(c, 500, 228, 516, 34, '#c7b89a');
-  modelRect(c, 500, 228, 516, 10, '#d9cdb3');
-  for (let x = 512; x < 1010; x += 14) modelRect(c, x, 242, 7, 9, '#7d92a0');
-  modelRect(c, 366, -66, 138, 236, '#2a2620');
-  modelRect(c, 370, -62, 130, 228, '#cdbf9f');
-  modelRect(c, 370, -62, 18, 228, '#e1d6bd');
-  modelRect(c, 372, -60, 128, 14, '#b7a684');
-  modelRect(c, 372, 152, 128, 12, '#b7a684');
-  modelRect(c, 392, -2, 70, 132, '#8c7b5e');
-  modelRect(c, 396, 2, 62, 124, '#a8c4cf');
-  for (let y = 6; y < 124; y += 10) modelRect(c, 396, y, 62, 1.2, '#5f6f74');
-  for (let x = 402; x < 456; x += 10) modelRect(c, x, 2, 1.2, 124, '#5f6f74');
-  for (const yy of [-50, 140]) { modelRect(c, 368, yy - 6, 30, 26, '#b29f7c'); modelRect(c, 372, yy - 2, 22, 18, '#d8ccb2'); }
-  c.font = '700 9px sans-serif'; c.fillStyle = '#4d3e2a'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.save(); c.translate(380, 64); c.rotate(-Math.PI / 2); c.fillText('KELETI PÁLYAUDVAR', 0, 0); c.restore();
+function modelStation(c) {
+  for (const [i, [l, r, y, w]] of PLATFORMS.entries()) modelPlatform(c, l, r, y, w, i);
+  modelRect(c, 498, -64, 520, 48, '#2a3029');
+  roofGable(c, 500, -62, 516, 44, '#8d9091');
+  for (let x = 520; x < 1000; x += 26) { modelRect(c, x, -58, 4, 3, '#4b5254'); }
+  modelRect(c, 500, -62, 30, 44, '#a39278'); modelRect(c, 986, -62, 30, 44, '#a39278');
+  modelRect(c, 498, 224, 520, 42, '#2a3029');
+  roofGable(c, 500, 226, 516, 38, '#9a9488');
+  modelRect(c, 500, 226, 34, 38, '#b1957a'); modelRect(c, 982, 226, 34, 38, '#b1957a');
+  for (let x = 540; x < 980; x += 22) modelRect(c, x, 258, 6, 3, '#4b5254');
+  modelRect(c, 364, -70, 142, 244, '#2a2620');
+  modelRect(c, 368, -66, 134, 236, '#c9b48f');
+  roofGable(c, 392, -40, 110, 184, '#6f7476', false);
+  for (const yy of [-66, 136]) {
+    modelRect(c, 366, yy, 52, 36, '#2a2620'); roofGable(c, 368, yy + 2, 48, 32, '#7a7e80', true);
+    modelOval(c, 392, yy + 18, 8, 8, '#4d5a5a'); modelOval(c, 391, yy + 17, 4, 4, '#9fb0ae');
+  }
+  modelRect(c, 368, 20, 26, 68, '#d8c6a0');
+  for (let y = 24; y < 86; y += 8) modelRect(c, 371, y, 20, 4, '#8a7a5e');
+  modelOval(c, 378, 54, 7, 26, '#a8c4cf'); modelOval(c, 378, 54, 4, 22, '#cfe0e6');
+  modelRect(c, 330, 10, 36, 90, '#b8ab90'); modelRect(c, 330, 10, 36, 4, '#8b7d64');
+  for (let y = 18; y < 96; y += 12) modelRect(c, 332, y, 32, 1, '#9a8e76');
 }
 function modelBaross(c) {
-  modelPoly(c, [[0, -90], [330, -84], [330, 268], [0, 324]], '#c9c1ab');
-  for (let x = 6; x < 330; x += 12) strokePoly(c, [[x, -86], [x, 300]], '#b7ae95', .5);
-  modelOval(c, 170, 150, 92, 46, '#7f9a63');
-  modelOval(c, 170, -10, 92, 40, '#7f9a63');
-  modelOval(c, 170, 150, 70, 30, '#8fab70');
-  modelOval(c, 170, -10, 70, 26, '#8fab70');
-  modelRect(c, 0, 52, 330, 24, '#6b7472');
-  modelRect(c, 0, 63, 330, .8, '#eee1b29e');
-  modelOval(c, 250, 64, 13, 13, '#9a958a'); modelOval(c, 250, 64, 6, 6, '#5d5a52');
-  for (const [mx, my] of [[110, 100], [110, 28], [290, 100], [290, 28]]) {
+  modelPoly(c, [[0, -200], [170, -150], [330, -90], [330, 284], [180, 318], [0, 352]], '#cbc4ae');
+  for (let x = 6; x < 330; x += 12) strokePoly(c, [[x, -150], [x, 330]], '#bdb59d', .45);
+  modelPoly(c, [[40, -150], [160, -126], [250, -60], [250, 24], [40, 24]], '#7e9a62');
+  modelPoly(c, [[40, 104], [250, 104], [250, 200], [150, 286], [40, 300]], '#7e9a62');
+  modelPoly(c, [[120, 140], [236, 140], [236, 230], [120, 230]], '#a5aaa2');
+  for (let k = 0; k < 5; k++) modelRect(c, 126 + k * 5, 146 + k * 5, 104 - k * 10, 78 - k * 10, k % 2 ? '#c2c5bd' : '#8e948d');
+  modelRect(c, 148, 168, 60, 34, '#6f8b98'); modelRect(c, 150, 170, 56, 30, '#9fbac6');
+  for (let x = 156; x < 206; x += 8) modelRect(c, x, 170, .8, 30, '#5f6f74');
+  treeArea(c, 46, -140, 190, 160, 26, 3141, 4, 8, (x, y) => inPoly(x, y, [[40, -150], [160, -126], [250, -60], [250, 24], [40, 24]]));
+  treeArea(c, 46, 106, 200, 190, 18, 2718, 4, 8, (x, y) => inPoly(x, y, [[40, 104], [250, 104], [250, 200], [150, 286], [40, 300]]) && !(x > 112 && x < 244 && y > 132 && y < 238));
+  modelOval(c, 70, 270, 9, 9, '#9a958a'); modelRect(c, 67, 262, 6, 8, '#5d5a52');
+  for (const [mx, my] of [[268, 40], [268, 96], [100, 236]]) {
     modelRect(c, mx - 9, my - 6, 18, 12, '#3c4648');
     c.beginPath(); c.arc(mx, my - 12, 6, 0, Math.PI * 2); c.fillStyle = '#e8eef0'; c.fill();
     c.font = '700 8px sans-serif'; c.fillStyle = '#2a5ca8'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('M', mx, my - 11.5);
   }
-  const rand = modelRandom(3141);
-  for (let i = 0; i < 60; i++) {
-    const a = rand() * Math.PI * 2, r = .82 + rand() * .2, cy = i % 2 ? 150 : -10;
-    const x = 170 + Math.cos(a) * 92 * r, y = cy + Math.sin(a) * 42 * r, d = 8 + rand() * 9;
-    c.drawImage(modelTreeSprites[Math.floor(rand() * 4)], x - d * .43, y - d * .55, d, d);
+  zebra(c, 300, 50, 24, 28, false); zebra(c, 334, 256, 10, 20, true);
+}
+function modelParking(c, x, y, w, h, seed, rows = 'h') {
+  modelRect(c, x, y, w, h, '#8a8d86');
+  const rand = modelRandom(seed);
+  if (rows === 'h') for (let yy = y + 4; yy < y + h - 12; yy += 26) for (let xx = x + 4; xx < x + w - 6; xx += 6.4) {
+    modelRect(c, xx, yy, .5, 10, '#d9d7cc'); modelRect(c, xx, yy + 12, .5, 10, '#d9d7cc');
+    if (rand() < .62) modelCar(c, xx + 3.2, yy + 5, 0, CAR_COLS[Math.floor(rand() * CAR_COLS.length)], 9);
+    if (rand() < .62) modelCar(c, xx + 3.2, yy + 17, 0, CAR_COLS[Math.floor(rand() * CAR_COLS.length)], 9);
   }
 }
-function modelCemetery(c) {
-  modelPath(c, [[760, 300], [2080, 300], [2080, 560], [860, 560], [720, 430]]);
-  c.save(); c.clip();
-  for (let y = 312; y < 560; y += 9) for (let x = 760; x < 2080; x += 6) if (((x * 13 + y * 7) % 11) > 3) modelRect(c, x, y, 3, 1.6, '#b8b6a8');
-  for (const pts of [[[760, 330], [2080, 330]], [[1100, 300], [1100, 560]], [[1500, 300], [1500, 560]], [[1800, 300], [1800, 560]], [[900, 440], [2080, 440]]])
-    strokePoly(c, pts, '#cfc7ae', 5);
+function modelPosta72(c) {
+  modelPoly(c, [[410, -96], [520, -136], [760, -210], [760, -74], [410, -74]], '#8a8d86');
+  const rand = modelRandom(72);
+  for (let yy = -88; yy > -200; yy -= 22) for (let xx = 430; xx < 750; xx += 6.4) if (yy > yAtPts(THOKOLY, xx) + 10) {
+    modelRect(c, xx, yy, .5, 10, '#d9d7cc');
+    if (rand() < .6) modelCar(c, xx + 3.2, yy + 5, 0, CAR_COLS[Math.floor(rand() * CAR_COLS.length)], 9);
+  }
+  treeRow(c, [[440, -100], [740, -100]], 46, 5, 11); treeRow(c, [[460, -132], [740, -206]], 40, 5, 12);
+  modelRect(c, 770, -150, 230, 76, '#2a2620');
+  roofGable(c, 772, -148, 226, 34, '#8b8f90'); roofGable(c, 772, -114, 226, 38, '#b3a083');
+  for (let x = 780; x < 990; x += 18) modelRect(c, x, -146, 5, 3, '#4b5254');
+  modelRect(c, 860, -152, 50, 10, '#c2ad85'); modelRect(c, 878, -158, 14, 8, '#7b7e7f');
+  for (let i = 0; i < 9; i++) {
+    const x = 1010 + i * 50, top = Math.max(-280, yAtPts(VERSENY, x + 25) + 10);
+    modelRect(c, x + 4, top + 5, 48, -74 - top, '#1d28234d');
+    modelRect(c, x, top, 48, -78 - top, '#8f8572');
+    modelRect(c, x + 1, top, 23, -78 - top, '#d8ccb2'); modelRect(c, x + 24, top, 23, -78 - top, '#b9ab90');
+    modelRect(c, x + 22, top, 3, -78 - top, '#e6dcc6');
+    for (let y = top + 10; y < -84; y += 22) modelRect(c, x + 3, y, 18, 2.2, '#a79a80');
+  }
+}
+function modelPosta70(c) {
+  modelRect(c, 1548, -150, 820, 64, '#2a2620');
+  roofGable(c, 1550, -148, 816, 30, '#7d4a3a'); roofGable(c, 1550, -118, 816, 30, '#9a5a45');
+  for (let x = 1570; x < 2350; x += 34) { modelRect(c, x, -146, 14, 4, '#c79a7e'); modelRect(c, x, -100, 14, 4, '#c48d6f'); }
+  modelRect(c, 1550, -88, 816, 10, '#5d6061'); for (let x = 1556; x < 2360; x += 20) modelRect(c, x, -88, 1, 10, '#3d4142');
+  modelRect(c, 2372, -210, 190, 126, '#2a2620');
+  roofGable(c, 2374, -208, 186, 60, '#c9b48f'); roofGable(c, 2374, -148, 186, 62, '#b49c78');
+  for (let y = -200; y < -94; y += 12) modelRect(c, 2382, y, 170, 1, '#9c8768');
+  modelFlat(c, 2300, -250, 70, 48, '#a9aaa2', 7);
+  for (const [x, y, w, h, col] of [[1560, -230, 150, 54, '#9d6b52'], [1740, -240, 120, 60, '#a8a294'], [1890, -250, 150, 70, '#b3a48a'], [2070, -246, 200, 60, '#a37a5e']]) roofGable(c, x, y, w, h, col);
+  treeRow(c, sidePoly(VERSENY, 16).filter(p => p[0] > 1500), 34, 6, 21); treeRow(c, sidePoly(polySliceX(DOZSA, 2300, 4300), 20), 30, 7, 22);
+}
+function modelDozsaNorth(c) {
+  for (const [x, y, w, h, col] of [[2600, -150, 150, 50, '#a8583f'], [2770, -170, 190, 66, '#b5684a'], [2620, -236, 120, 50, '#9a8f80']]) roofGable(c, x, y, w, h, col);
+  modelRect(c, 3000, -250, 420, 150, '#c8c3b5');
+  for (let x = 3010; x < 3410; x += 9) modelRect(c, x, -246, .5, 142, '#b5b0a2');
+  const rand = modelRandom(311);
+  for (let i = 0; i < 14; i++) modelBus(c, 3050 + i * 24 + rand() * 4, -200 + (i % 2) * 52, 0, rand() < .3 ? '#d9d4c4' : ['#2a62a8', '#e8e5da', '#c8342b'][i % 3], 22, false);
+  modelFlat(c, 3440, -236, 120, 60, '#b9bcb6', 41);
+  modelFlat(c, 4700, -200, 150, 60, '#a3a6a0', 47); modelFlat(c, 4900, -170, 110, 50, '#b6b0a2', 48);
+}
+function modelPuskas(c) {
+  const cx = 3760, cy = -482, RX = 316, RY = 178;
+  modelPoly(c, [[3180, -300], [4320, -292], [4320, -680], [3180, -680]], '#c9c6bb');
+  for (let k = 0; k < 6; k++) { strokePoly(c, [[cx - 360 + k * 30, -298], [cx - 80, -370]], '#d8d6cc', 3); strokePoly(c, [[cx + 360 - k * 30, -298], [cx + 80, -370]], '#d8d6cc', 3); }
+  for (const s of [-1, 1]) { c.beginPath(); c.ellipse(cx + s * 190, -300, 170, 64, 0, Math.PI, Math.PI * 2); c.strokeStyle = '#e3e1d8'; c.lineWidth = 9; c.stroke(); c.strokeStyle = '#a9a7a0'; c.lineWidth = 1; c.stroke(); }
+  for (const [x, y, w, h] of [[3220, -400, 150, 80], [4140, -420, 150, 90], [3200, -670, 170, 90], [4140, -670, 170, 80]]) { modelRect(c, x, y, w, h, '#7f9a62'); treeArea(c, x + 6, y + 6, w - 12, h - 12, Math.floor(w * h / 900), x - y, 4, 8); }
+  modelOval(c, cx + 14, cy + 16, RX + 2, RY + 2, '#1d282366');
+  modelOval(c, cx, cy, RX, RY, '#3d4a55');
+  for (let i = 0; i < 44; i++) { const a = i / 44 * Math.PI * 2; modelOval(c, cx + Math.cos(a) * (RX - 12), cy + Math.sin(a) * (RY - 9), 10, 4.6, '#d7dbdc', Math.atan2(Math.sin(a) * RX, Math.cos(a) * RY) + Math.PI / 2); }
+  modelOval(c, cx, cy, RX - 26, RY - 16, '#58687a');
+  modelOval(c, cx, cy, RX - 40, RY - 25, '#cfd5d8');
+  for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2; strokePoly(c, [[cx + Math.cos(a) * 190, cy + Math.sin(a) * 98], [cx + Math.cos(a) * (RX - 42), cy + Math.sin(a) * (RY - 27)]], '#a7b0b5', 1); }
+  modelOval(c, cx, cy, 190, 98, '#e8ecee');
+  modelOval(c, cx, cy, 152, 72, '#3f8a4c');
+  for (let x = cx - 110; x < cx + 110; x += 20) modelRect(c, x, cy - 48, 10, 96, '#4a965633');
+  c.strokeStyle = '#e9f0e4'; c.lineWidth = 1; c.strokeRect(cx - 104, cy - 48, 208, 96);
+  strokePoly(c, [[cx, cy - 48], [cx, cy + 48]], '#e9f0e4', 1);
+  c.beginPath(); c.ellipse(cx, cy, 13, 13, 0, 0, Math.PI * 2); c.stroke();
+  for (const s of [-1, 1]) c.strokeRect(s < 0 ? cx - 104 : cx + 104 - 24, cy - 20, 24, 40);
+  modelRect(c, 3200, -380, 80, 60, '#b9b8b0'); modelRect(c, 3290, -370, 70, 46, '#a9a69a'); c.strokeStyle = '#ecebe2'; c.lineWidth = .8; c.strokeRect(3296, -364, 58, 34);
+}
+function modelSportEast(c) {
+  modelRect(c, 4320, -610, 290, 300, '#2a2620');
+  modelRect(c, 4322, -608, 286, 296, '#d8dcdc');
+  for (let k = 0; k < 14; k++) modelRect(c, 4322 + k * 20.4, -608, 10.2, 296, k % 2 ? '#c9cfd0' : '#e3e7e7');
+  modelRect(c, 4440, -608, 40, 296, '#f2f4f2'); modelRect(c, 4322, -340, 286, 28, '#9a5a45');
+  modelFlat(c, 4612, -590, 330, 240, '#e1e3df', 93);
+  modelRect(c, 4612, -590, 330, 26, '#c8cac6');
+  for (const [x, y, w, h] of [[4320, -300, 640, 28]]) { modelRect(c, x, y, w, h, '#b8b4a6'); }
+  modelRect(c, 4980, -680, 400, 170, '#7f9a62');
+  c.beginPath(); c.ellipse(5180, -596, 180, 70, 0, 0, Math.PI * 2); c.fillStyle = '#b3553f'; c.fill();
+  c.beginPath(); c.ellipse(5180, -596, 150, 48, 0, 0, Math.PI * 2); c.fillStyle = '#5f8a4c'; c.fill();
+  for (let k = 1; k < 6; k++) { c.beginPath(); c.ellipse(5180, -596, 180 - k * 5, 70 - k * 4.4, 0, 0, Math.PI * 2); c.strokeStyle = '#e9d6c8'; c.lineWidth = .4; c.stroke(); }
+  modelOval(c, 5196, -386, 74, 72, '#1d282360'); modelOval(c, 5186, -396, 72, 70, '#6e6a60'); modelOval(c, 5186, -396, 64, 62, '#d7d8d2');
+  for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; strokePoly(c, [[5186 + Math.cos(a) * 18, -396 + Math.sin(a) * 17], [5186 + Math.cos(a) * 62, -396 + Math.sin(a) * 60]], '#a9aba4', .8); }
+  modelOval(c, 5186, -396, 18, 17, '#ecece6'); modelOval(c, 5186, -396, 7, 7, '#8f9391');
+  const px = 5820, py = -480;
+  modelRect(c, 5470, -680, 900, 400, '#c3b8a5');
+  for (let x = 5480; x < 6360; x += 40) strokePoly(c, [[x, -680], [x + 120, -300]], '#d2c9b6', 3);
+  modelOval(c, px + 16, py + 18, 300, 172, '#1d282366');
+  modelOval(c, px, py, 300, 172, '#8d9295');
+  modelOval(c, px, py, 292, 166, '#eef0ee');
+  for (let i = 0; i < 56; i++) { const a = i / 56 * Math.PI * 2; strokePoly(c, [[px + Math.cos(a) * 120, py + Math.sin(a) * 60], [px + Math.cos(a) * 290, py + Math.sin(a) * 164]], '#c3c8c8', 1.1); }
+  modelOval(c, px, py, 120, 60, '#f6f7f4');
+  modelOval(c, px - 40, py + 20, 130, 40, '#5f6c78', -.06); modelOval(c, px - 40, py + 20, 124, 34, '#7c8a96', -.06);
+  modelFlat(c, 5498, -338, 74, 126, '#c7cbcb', 55, 14);
+  for (let y = -330; y < -216; y += 6) modelRect(c, 5504, y, 62, 1.4, '#6f8391');
+}
+function modelStadionEast(c) {
+  modelRect(c, 5820, -230, 580, 280, '#a4a69e');
+  for (let k = 0; k < 5; k++) { modelRect(c, 5860 + k * 100, -200 + (k % 2) * 10, 80, 160, '#7e8382'); modelRect(c, 5864 + k * 100, -196 + (k % 2) * 10, 72, 152, '#d0d4d4'); for (let y = -190 + (k % 2) * 10; y < -50; y += 8) modelRect(c, 5866 + k * 100, y, 68, .8, '#9ca3a4'); }
+  const rand = modelRandom(5821);
+  for (let i = 0; i < 10; i++) modelBus(c, 5850 + i * 54, -24 + (i % 2) * 8, Math.PI / 2, ['#2a62a8', '#e8e5da', '#c33a2f', '#3d7a52'][i % 4], 24, false);
+  blockGrid(c, 6020, 90, 6400, 300, 130, 90, 14, 6100);
+  modelRect(c, 5810, 90, 190, 200, '#7f9a62'); treeArea(c, 5815, 95, 180, 190, 34, 5811, 4, 9);
+  modelRect(c, 5888, 170, 30, 30, '#9a958a'); modelRect(c, 5894, 176, 18, 18, '#c8c3b5');
+  modelRect(c, 5590, 196, 150, 96, '#8a8d86');
+  modelFlat(c, 5664, 204, 66, 40, '#d9dad5', 31, 4); modelRect(c, 5664, 204, 66, 4, '#2f6fa8');
+  modelRect(c, 5598, 252, 86, 34, '#1d282344'); modelRect(c, 5596, 248, 86, 32, '#f1f1ec'); modelRect(c, 5596, 248, 86, 3, '#2f6fa8'); modelRect(c, 5596, 277, 86, 3, '#2f6fa8');
+  for (const x of [5608, 5632, 5656]) { modelRect(c, x, 254, 10, 20, '#d8dad6'); modelRect(c, x + 3, 258, 4, 12, '#5a6266'); }
+  modelRect(c, 5732, 206, 6, 22, '#2f6fa8'); modelRect(c, 5732, 206, 6, 6, '#f1f1ec');
+}
+function modelFutohaz(c) {
+  modelPoly(c, [[4040, 150], [5240, 186], [5250, 292], [4040, 292]], '#8e866f');
+  for (const p of FUTO_FAN) modelDecorRails(c, p);
+  for (const [x0, x1, y0, y1] of [[4380, 4700, 156, 212], [4760, 5040, 206, 242]]) {
+    modelRect(c, x0 + 6, y0 + 7, x1 - x0, y1 - y0, '#1d282366');
+    modelRect(c, x0, y0, x1 - x0, y1 - y0, '#6f6a5c');
+    roofGable(c, x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2, '#b7ad98');
+    for (let x = x0 + 8; x < x1 - 8; x += 14) { modelRect(c, x, y0 + 3, 7, (y1 - y0) / 2 - 5, '#d4d8d4aa'); modelRect(c, x, y0 + (y1 - y0) / 2 + 2, 7, (y1 - y0) / 2 - 5, '#a8a291'); }
+    modelRect(c, x0, y0, x1 - x0, 2, '#56524a');
+    const rand = modelRandom(x0);
+    for (let i = 0; i < 6; i++) modelRect(c, x0 + rand() * (x1 - x0 - 40), y0 + rand() * (y1 - y0 - 6), 20 + rand() * 30, 2, '#8e7f66');
+  }
+  const [tx, ty] = TURNTABLE;
+  for (let i = 0; i < 7; i++) { const a = Math.PI * (.5 + i * .08); modelDecorRails(c, [[tx + Math.cos(a) * 24, ty + Math.sin(a) * 24], [tx + Math.cos(a) * 34, ty + Math.sin(a) * 34]]); }
+  modelOval(c, tx, ty, 26, 26, '#4c4a42'); modelOval(c, tx, ty, 23, 23, '#8a826e'); modelOval(c, tx, ty, 21, 21, '#6f6858');
+  strokePoly(c, [[tx - 23, ty - 6], [tx + 23, ty + 6]], '#2b2b26', 4); strokePoly(c, [[tx - 23, ty - 6], [tx + 23, ty + 6]], '#b9bba9', .6);
+  modelLoco(c, tx - 8, ty - 2, .25, 1);
+  const rand = modelRandom(4471);
+  for (const [k, p] of FUTO_FAN.entries()) {
+    const [ax, ay] = p[1], [bx, by] = p[2], ang = Math.atan2(by - ay, bx - ax);
+    for (let j = 0; j < 3; j++) if (rand() < .7) { const d = 40 + j * 70 + rand() * 30, len = Math.hypot(bx - ax, by - ay); if (d < len) modelLoco(c, ax + (bx - ax) * d / len, ay + (by - ay) * d / len, ang, k + j); }
+  }
+  modelRect(c, 4200, 236, 130, 46, '#2a2620'); roofGable(c, 4202, 238, 126, 42, '#a8583f');
+  modelFlat(c, 4090, 240, 90, 44, '#b9b8ae', 13, 4);
+}
+function modelSouthYard(c) {
+  modelPoly(c, [[1320, 214], [2160, 150], [3940, 164], [3960, 242], [1320, 262]], '#8e866f');
+  for (const p of SOUTH_FAN) modelDecorRails(c, p);
+  SOUTH_FAN.forEach((p, i) => modelCoaches(c, p, 600 + i, 2200, 3880, COACHES));
+  modelRect(c, 1040, 226, 210, 40, '#2a2620'); roofGable(c, 1042, 228, 206, 36, '#c9b896');
+  for (let x = 1050; x < 1240; x += 12) { modelRect(c, x, 230, 4, 3, '#6a5f4c'); modelRect(c, x, 258, 4, 3, '#6a5f4c'); }
+  roofGable(c, 1260, 232, 220, 32, '#a4553e');
+  modelRect(c, 1500, 228, 120, 38, '#8b8b85');
+  modelRect(c, 1840, 196, 260, 74, '#2a2620'); modelFlat(c, 1842, 198, 256, 70, '#e4e4de', 19, 10);
+  modelRect(c, 1842, 198, 256, 6, '#c9cac4'); modelRect(c, 1842, 262, 256, 6, '#c9cac4');
+  for (let x = 1848; x < 2094; x += 8) { modelRect(c, x, 199, 4, 3.4, '#5f6f7a'); modelRect(c, x, 264, 4, 3.4, '#5f6f7a'); }
+  modelRect(c, 1950, 186, 56, 26, '#2a2620'); modelFlat(c, 1952, 188, 52, 22, '#d3d4ce', 29, 3);
+  modelRect(c, 2010, 214, 70, 36, '#a9aca6'); modelRect(c, 2014, 218, 62, 28, '#bfc2bc');
+  modelFlat(c, 2120, 230, 90, 36, '#cfcdc4', 23, 4); modelFlat(c, 3420, 236, 140, 32, '#b8bab4', 24, 4); modelFlat(c, 3700, 236, 160, 34, '#a9aca7', 25, 4);
+}
+function modelNorthYard(c) {
+  modelPoly(c, [[1360, 14], [1560, -80], [2510, -80], [2510, 14]], '#8e866f');
+  modelPoly(c, [[2540, 52], [2640, -60], [4300, -60], [4300, 52]], '#8e866f');
+  for (const p of NORTH_FAN) modelDecorRails(c, p);
+  for (const p of DEPOT_N) modelDecorRails(c, p);
+  NORTH_FAN.forEach((p, i) => modelCoaches(c, p, 300 + i, 1500, 2480, COACHES));
+  DEPOT_N.forEach((p, i) => { if (i % 3 !== 1) modelCoaches(c, p, 900 + i, 2700, 4260, COACHES); });
+  modelFlat(c, 2600, -92, 120, 24, '#a8a294', 61, 3); modelFlat(c, 3000, 46, 80, 20, '#b5ab92', 62, 3);
+  modelRect(c, 3900, 48, 160, 22, '#7d7766');
+}
+function modelSouthKerepesi(c) {
+  blockGrid(c, 380, 318, 700, 450, 320, 136, 14, 500);
+  blockGrid(c, 380, 480, 700, 620, 150, 130, 14, 520);
+  modelRect(c, 734, 316, 320, 48, '#8a8d86');
+  modelParking(c, 734, 318, 320, 44, 731);
+  modelRect(c, 734, 370, 320, 250, '#6d8a58');
+  modelOval(c, 894, 494, 130, 96, '#7fa065'); c.beginPath(); c.ellipse(894, 494, 120, 86, 0, 0, Math.PI * 2); c.strokeStyle = '#c8b89a'; c.lineWidth = 6; c.stroke();
+  treeArea(c, 738, 372, 312, 240, 46, 7331, 4, 9, (x, y) => ((x - 894) / 140) ** 2 + ((y - 494) / 104) ** 2 > 1);
+  for (const x of [800, 880, 960]) { modelRect(c, x, 368, 30, 16, '#2a2620'); roofGable(c, x + 1, 369, 28, 14, '#e3e0d6'); }
+  modelRect(c, 740, 590, 300, 26, '#2a2620'); roofGable(c, 742, 592, 296, 22, '#a4553e');
+  modelFlat(c, 1070, 316, 92, 62, '#f0f0ec', 81, 4); modelRect(c, 1070, 316, 92, 5, '#3c8d55'); modelRect(c, 1070, 321, 92, 3, '#c33a2f');
+  for (const [x, y] of [[1090, 340], [1116, 340], [1140, 340]]) modelRect(c, x, y, 8, 18, '#6b7374');
+  modelFlat(c, 1172, 330, 100, 120, '#e8e8e4', 82, 6);
+  for (let x = 1178; x < 1266; x += 12) modelRect(c, x, 336, 7, 108, '#d5d6d0');
+  modelParking(c, 1172, 460, 100, 150, 1173);
+  modelRect(c, 1290, 330, 660, 290, '#6f8d58');
+  for (let k = 0; k < 9; k++) treeRow(c, [[1330 + k * 60, 340], [1300 + k * 60 + 260, 600]], 30, 5, 1290 + k, [2, 4]);
+  modelPoly(c, [[1300, 360], [1370, 360], [1370, 520], [1300, 520]], '#7d807b'); for (let y = 370; y < 516; y += 8) modelRect(c, 1306, y, 58, 1, '#a9aca6');
+  modelRect(c, 1420, 402, 14, 14, '#c9cac4'); modelRect(c, 1423, 405, 8, 8, '#7b8084');
+  for (const x of [1560, 1760]) { modelRect(c, x, 580, 26, 18, '#9a7a62'); }
+  for (let x = 1300; x < 1940; x += 8) if (Math.sin(x * .37) > -.2) modelCar(c, x + 4, 322, Math.PI / 2, x % 5 ? '#f2cf2a' : '#e9e7e0', 9);
+  modelRect(c, 1970, 312, 1370, 90, '#79985f');
+  for (let r = 0; r < 4; r++) treeRow(c, [[1990, 322 + r * 22], [3320, 322 + r * 22]], 34, 4.5, 1970 + r, [2, 4]);
+  modelFlat(c, 2520, 330, 110, 46, '#bfc3c4', 2520, 4);
+  modelRect(c, 1968, 406, 1378, 202, '#2a2620');
+  modelFlat(c, 1970, 408, 1374, 198, '#c9ccc8', 1970, 8);
+  for (let x = 2020; x < 3300; x += 64) { modelRect(c, x, 430, 40, 150, '#b7bbb8'); for (let y = 436; y < 576; y += 14) { modelOval(c, x + 20, y, 14, 4.4, '#a4bac4'); } }
+  modelRect(c, 2560, 408, 260, 44, '#8fa8b4'); for (let x = 2566; x < 2816; x += 10) modelRect(c, x, 410, 1, 40, '#e5ecee');
+  modelRect(c, 3360, 316, 420, 300, '#8a8d86');
+  modelRect(c, 3370, 330, 300, 270, '#9a9d98'); for (let y = 340; y < 596; y += 18) modelRect(c, 3374, y, 292, 1.2, '#c9cbc6');
+  modelFlat(c, 3680, 330, 96, 120, '#b5b8b4', 3680, 4);
+  modelRect(c, 3800, 316, 520, 300, '#a8a493');
+  modelFlat(c, 3820, 330, 240, 110, '#c2c5c0', 3820, 6); modelFlat(c, 4080, 336, 220, 96, '#b9aa8e', 4080, 6);
+  modelParking(c, 3820, 460, 480, 130, 3821);
+  modelFlat(c, 4330, 330, 120, 56, '#eeeeea', 4330, 4); modelRect(c, 4330, 330, 120, 4, '#2b6db0');
+  modelRect(c, 4470, 318, 440, 290, '#9fa08f');
+  modelFlat(c, 4480, 330, 160, 260, '#bfa47c', 4480, 6); for (let y = 336; y < 584; y += 10) modelRect(c, 4486, y, 148, 1, '#9b8462');
+  modelFlat(c, 4660, 330, 240, 130, '#b8b4a8', 4660, 6);
+  modelParking(c, 4660, 470, 240, 130, 4661);
+}
+function modelMTK(c) {
+  const edge = y => crossX(KF_BAND[1], y) - 14;
+  const sp = [[4950, 340], [edge(352) - 6, 340]];
+  for (let y = 352; y <= 612; y += 26) sp.push([edge(y) - 6, y]);
+  sp.push([4950, 612]);
+  modelPoly(c, sp.map(([x, y]) => [x + 7, y + 8]), '#1d282366');
+  modelPoly(c, sp, '#8d9598');
+  c.save(); modelPath(c, sp); c.clip();
+  for (let row = 0; row < 20; row++) for (let col = 0; col < 42; col++) {
+    const x = 4944 + col * 14 + (row % 2) * 7, y = 338 + row * 14;
+    modelPoly(c, [[x, y + 13.6], [x + 7, y + .4], [x + 14, y + 13.6]], ['#b5c0c2', '#cdd5d4', '#c0cacb', '#e3e8e6'][(col + 2 * row) % 4]);
+  }
+  for (const [x, y, s] of [[5040, 430, 13], [5130, 392, 9], [5200, 480, 16]]) { modelPoly(c, [[x - s, y + s * .6], [x, y - s], [x + s, y + s * .6]], '#e6e9e4'); modelPoly(c, [[x - s * .7, y + s * .4], [x, y - s * .7], [x + s * .7, y + s * .4]], '#4e5c5c'); }
   c.restore();
-  modelPath(c, [[760, 300], [2080, 300], [2080, 560], [860, 560], [720, 430]]); c.strokeStyle = '#6c6555'; c.lineWidth = 2.4; c.stroke();
+  modelPath(c, sp); c.strokeStyle = '#5c6466'; c.lineWidth = 1.6; c.stroke();
+  const hl = 4950, hr = Math.min(5390, edge(820) - 10);
+  modelRect(c, hl + 6, 640 + 7, hr - hl, 170, '#1d282366');
+  modelRect(c, hl, 640, hr - hl, 170, '#d5d7d2');
+  for (let x = hl + 10; x < hr - 20; x += 22) for (let y = 650; y < 800; y += 14) { modelRect(c, x, y, 18, 10, '#3d4b5c'); modelRect(c, x + 1, y + 1, 16, 1, '#7d8c9a'); }
+  for (const [x, y, w, h] of [[4960, 850, 170, 250], [5160, 840, 170, 250], [5000, 1150, 180, 260], [5210, 1150, 170, 260], [5100, 1470, 180, 260], [5310, 1480, 160, 240]]) {
+    const r = Math.min(x + w, edge(y + h) - 20);
+    if (r - x > 120) mtkPitch(c, x, y, r - x, h);
+  }
+  modelFlat(c, 5360, 860, 90, 140, '#eef0ee', 5360, 6);
+  for (let k = 0; k < 4; k++) { modelRect(c, 4960 + k * 44, 1760, 36, 70, '#3d4b5c'); }
 }
-function modelArena(c) {
-  c.save(); c.translate(4110, -460); c.scale(.83, 1.64); c.translate(-4810,-445);
-  modelOval(c, 4818, 452, 312, 102, '#1d282360');
-  modelOval(c, 4810, 445, 310, 100, '#6a6e6c');
-  modelOval(c, 4810, 445, 296, 92, '#d4d6d1');
-  modelOval(c, 4810, 445, 250, 74, '#b2b6b1');
-  modelOval(c, 4810, 445, 196, 56, '#3f8a4c');
-  for (let x = 4630; x < 5000; x += 24) modelRect(c, x, 400, 12, 90, '#4a965622');
-  strokePoly(c, [[4810, 390], [4810, 500]], '#e9f0e4', 1);
-  c.beginPath(); c.ellipse(4810, 445, 16, 16, 0, 0, Math.PI * 2); c.strokeStyle = '#e9f0e4'; c.lineWidth = 1; c.stroke();
-  for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; strokePoly(c, [[4810 + Math.cos(a) * 252, 445 + Math.sin(a) * 75], [4810 + Math.cos(a) * 296, 445 + Math.sin(a) * 92]], '#8d928c', 1); }
+function mtkPitch(c, x, y, w, h) {
+  modelRect(c, x - 5, y - 5, w + 10, h + 10, '#b8b49e');
+  modelRect(c, x, y, w, h, '#4d7d55');
+  for (let i = 0; i < 10; i += 2) modelRect(c, x, y + i * h / 10, w, h / 10, '#57875c');
+  c.strokeStyle = '#e2e4cf'; c.lineWidth = 1.1; c.strokeRect(x + 5, y + 5, w - 10, h - 10);
+  strokePoly(c, [[x + 5, y + h / 2], [x + w - 5, y + h / 2]], '#e2e4cf', 1.1);
+  c.beginPath(); c.arc(x + w / 2, y + h / 2, w * .12, 0, Math.PI * 2); c.stroke();
+  for (const yy of [y + 5, y + h - 5 - h * .14]) c.strokeRect(x + w * .24, yy, w * .52, h * .14);
+}
+function modelCemetery(c, l, r, t, b) {
+  modelPoly(c, CEMETERY, '#7d8c62');
+  c.save(); modelPath(c, CEMETERY); c.clip();
+  const x0 = Math.max(410, Math.floor(l / 16) * 16), x1 = Math.min(4910, r), y0 = Math.max(640, Math.floor(t / 16) * 16), y1 = Math.min(1940, b);
+  for (let y = y0; y < y1; y += 12) for (let x = x0; x < x1; x += 12) {
+    const v = CANOPY(x, y), h = hash2(x, y);
+    if (v < .42) {
+      for (let k = 0; k < 4; k++) if (hash2(x + k, y) < .7) modelRect(c, x + (k % 2) * 6 + 1, y + (k >> 1) * 6 + 1, 2.6, 1.4, k % 3 ? '#c9c6b6' : '#a9a79a');
+      if (h < .12) modelTree(c, x + 6, y + 6, 4 + h * 30, 2);
+      continue;
+    }
+    const rr = 5 + h * 8, ox = (hash2(y, x) - .5) * 9, oy = (hash2(x + 3, y + 5) - .5) * 8;
+    modelOval(c, x + 7 + ox, y + 9 + oy, rr, rr * .9, v > .62 ? '#2b4632' : v > .5 ? '#365538' : '#46663f');
+    modelOval(c, x + 5 + ox, y + 6 + oy, rr * .6, rr * .52, v > .62 ? '#3f6845' : v > .5 ? '#52794a' : '#6d8e56');
+    if (h > .8) modelOval(c, x + 4 + ox, y + 4 + oy, rr * .28, rr * .24, '#8fae6c');
+  }
+  for (const p of CEM_PATHS) { strokePoly(c, p, '#8a876f', 6.5); strokePoly(c, p, '#d3ccb0', 4.6); }
   c.restore();
+  modelPath(c, CEMETERY); c.strokeStyle = '#6a6252'; c.lineWidth = 3; c.stroke();
+  if (r > 410 && l < 700) {
+    modelRect(c, 432, 1020, 60, 400, '#2a2620'); roofGable(c, 434, 1022, 56, 396, '#a99c86', false);
+    for (let y = 1030; y < 1412; y += 14) modelRect(c, 434, y, 56, 1, '#7d705c');
+    modelRect(c, 420, 1196, 80, 46, '#bcb1a0');
+  }
+  if (r > 1800 && l < 2000) { modelRect(c, 1866, 1468, 72, 72, '#2a2620'); modelRect(c, 1868, 1470, 68, 68, '#8f8a7e'); modelOval(c, 1902, 1504, 22, 22, '#5d6b68'); modelOval(c, 1902, 1504, 14, 14, '#7f908c'); }
+  if (r > 2800 && l < 3000) { modelRect(c, 2880, 1290, 44, 44, '#2a2620'); modelRect(c, 2882, 1292, 40, 40, '#9a9488'); modelOval(c, 2902, 1312, 12, 12, '#6a6f6a'); }
+  if (r > 3150 && l < 3250) { modelOval(c, 3200, 1150, 26, 26, '#d8d2b8'); modelOval(c, 3200, 1150, 9, 9, '#8f8a7e'); }
 }
-function modelDepot(c) {
-
-  modelRect(c, 2600, -112, 520, 46, '#2a3029');
-  modelRect(c, 2602, -110, 516, 42, '#9fa6a4');
-  for (let x = 2614; x < 3110; x += 22) { modelRect(c, x, -106, 6, 34, '#d7dcd8b0'); }
-  modelTurntable(c, 4380, -40);
+const NW_CITY = [[0, -680], [1480, -680], ...THOKOLY.slice().reverse().map(([x, y]) => [x - 10, y - 14]), [320, -104], ...BAROSS_N.slice().reverse().map(([x, y]) => [x, y - 14])];
+const N_CITY = [[1000, -304], [1250, -434], [1490, -680], [1880, -680], [2000, -520], [2160, -384], [2270, -340], [1600, -320]];
+const SW_CITY = [[0, 368], [180, 334], [312, 304], ...sidePoly(FIUMEI.slice(0, 6), 18).slice(1), [0, 2050]];
+function cityArea(c, poly, l, t, r, b, bw, bh, seed, fronts = []) {
+  modelPoly(c, poly, '#7c807b');
+  const inner = (x, y) => inPoly(x, y, poly);
+  const rects = blockGrid(c, l, t, r, b, bw, bh, 12, seed, inner);
+  for (const [path, side, off] of fronts) frontage(c, path, side, { off, h: 58 }, 96, 12, seed + 7, inner, rects);
+  const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]), rand = modelRandom(seed + 99);
+  const l0 = Math.min(...xs), t0 = Math.min(...ys), w0 = Math.max(...xs) - l0, h0 = Math.max(...ys) - t0;
+  for (let i = 0; i < w0 * h0 / 260; i++) {
+    const x = l0 + rand() * w0, y = t0 + rand() * h0;
+    if (!inPoly(x, y, poly) || rects.some(([rx, ry, rw, rh]) => x > rx - 8 && x < rx + rw + 8 && y > ry - 8 && y < ry + rh + 8)) continue;
+    if (modelRoads.some(rd => rd.kind !== 'sv' && x > rd.l && x < rd.r && y > rd.t && y < rd.b && modelDistance(x, y, rd.pts) < KR[rd.kind] / 2 + 6)) continue;
+    modelTree(c, x, y, 4 + rand() * 5, Math.floor(rand() * 5));
+  }
 }
-const modelM0 = KEREPESI.filter(([x]) => x > 4500 && x < 6000);
-function modelSportsHall(c) {
-  modelOval(c, 5788, 138, 78, 66, '#1d282360');
-  modelOval(c, 5780, 130, 76, 64, '#5f6664');
-  modelOval(c, 5780, 130, 72, 60, '#cdd2d3');
-  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; strokePoly(c, [[5780 + Math.cos(a) * 14, 130 + Math.sin(a) * 12], [5780 + Math.cos(a) * 70, 130 + Math.sin(a) * 58]], '#9aa2a4', 1); }
-  modelOval(c, 5780, 130, 14, 12, '#e6e9e9');
+function modelCityNW(c) { cityArea(c, NW_CITY, 4, -676, 1470, -100, 112, 118, 41, [[THOKOLY, -1, 50], [BAROSS_N, -1, 48]]); }
+function modelCityN(c) { cityArea(c, N_CITY, 1010, -676, 2260, -310, 150, 112, 51, [[THOKOLY, 1, 50], [DOZSA.slice(0, 5), -1, 48]]); }
+function modelCitySW(c) { cityArea(c, SW_CITY, 4, 380, 330, 2050, 100, 120, 61); }
+function modelSportHaz(c) {
+  modelFlat(c, 2480, -620, 250, 150, '#d9dcdc', 2480, 10); modelRect(c, 2490, -610, 80, 130, '#7d93a6');
+  modelRect(c, 2760, -680, 410, 370, '#7f9a62');
+  for (const p of [[[2760, -320], [3170, -560]], [[2800, -680], [3160, -330]]]) strokePoly(c, p, '#d6cfb5', 4);
+  treeArea(c, 2770, -670, 390, 350, 90, 2771, 4, 10);
+  modelRect(c, 2240, -680, 230, 220, '#7f9a62'); treeArea(c, 2250, -670, 210, 200, 30, 2241, 4, 9);
+  modelFlat(c, 2280, -440, 140, 80, '#b8bcba', 2280, 8);
 }
-function modelTurntable(c, x, y) {
-  modelOval(c, x, y, 26, 26, '#4c4a42');
-  modelOval(c, x, y, 23, 23, '#8a826e');
-  strokePoly(c, [[x - 23, y], [x + 23, y]], '#2b2b26', 3);
-  for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (i - 2.5) * .35; strokePoly(c, [[x + Math.cos(a) * 26, y + Math.sin(a) * 26], [x + Math.cos(a) * 70, y + Math.sin(a) * 70]], '#5c5244', 4); }
+function modelEastIndustry(c) {
+  modelPoly(c, [...sidePoly(ASZTALOS.slice(0, 7), -8), [6400, 1770], [6400, 342]], '#a39f8d');
+  for (const [x, y, w, h, col] of [[5700, 350, 150, 46, '#b0573f'], [5700, 410, 90, 70, '#9a5d48'], [5860, 360, 130, 40, '#b8b0a0'], [6040, 350, 90, 60, '#ad5a42'], [6140, 360, 120, 44, '#c06a4a']]) roofGable(c, x, y, w, h, col);
+  modelFlat(c, 5900, 450, 290, 230, '#a6aaa8', 5900, 8);
+  for (let x = 5915; x < 6180; x += 24) for (let y = 465; y < 670; y += 22) modelRect(c, x, y, 12, 8, '#cdd7dc');
+  modelRect(c, 6210, 420, 190, 380, '#b3ab92'); for (let i = 0; i < 40; i++) { const h = Math.imul(i, 2654435761) >>> 0; modelRect(c, 6214 + h % 180, 424 + (h >> 8) % 370, 6, 4, '#9e9682'); }
+  modelFlat(c, 5770, 700, 120, 110, '#c9c7c0', 5770, 6);
+  for (let k = 0; k < 6; k++) { const y = 860 + k * 46; roofGable(c, 5850 + (k % 2) * 30, y, 300 + (k % 3) * 60, 36, ['#b04d38', '#c25a40', '#a84a37'][k % 3]); for (let x = 5870; x < 6120; x += 30) modelRect(c, x, y + 4, 12, 4, '#3d4b5c'); }
+  modelFlat(c, 6250, 860, 150, 240, '#bdb7a8', 6250, 6);
+  modelFlat(c, 5900, 1160, 260, 150, '#c9c1ac', 5900, 8); modelFlat(c, 6170, 1170, 230, 130, '#b5b9b6', 6170, 8);
+  for (let x = 5920; x < 6140; x += 20) modelRect(c, x, 1180, 12, 30, '#3d4b5c');
+  for (let i = 0; i < 8; i++) modelDecorRails(c, [[6060 + i * 14, 1400], [6060 + i * 14, 1530], [6072 + i * 14, 1556], [6400, 1556 + i * 3]]);
+  modelFlat(c, 6050, 1380, 240, 120, '#d4d4c7', 6050, 8);
+  for (let x = 6060; x < 6280; x += 14) modelRect(c, x, 1384, 7, 112, '#e0e1d8');
+  for (let i = 0; i < 6; i++) modelTram(c, 6060 + i * 14, 1526, 0, 40);
+  modelRect(c, 6180, 1600, 220, 200, '#c7c9c4');
+  modelRect(c, 6200, 1622, 190, 156, '#3f7a4c'); for (let x = 6200; x < 6390; x += 19) modelRect(c, x, 1622, 9.5, 156, '#4a875633');
+  c.strokeStyle = '#e9f0e4'; c.lineWidth = 1; c.strokeRect(6208, 1630, 174, 140);
+  modelRect(c, 6180, 1600, 220, 16, '#e6e6e0'); modelRect(c, 6180, 1784, 220, 16, '#e6e6e0'); modelRect(c, 6180, 1600, 14, 200, '#e6e6e0');
+  for (let x = 6182; x < 6398; x += 4) { modelRect(c, x, 1603, 2, 10, '#b8bcbc'); modelRect(c, x, 1787, 2, 10, '#b8bcbc'); }
+  treeRow(c, sidePoly(ASZTALOS, 12), 28, 6, 5681);
 }
-const modelProps = (() => {
-  const rand = modelRandom(42150), houses = [], trees = [];
-  const clear = (x, y, m) => {
-    if (y < modelTop + 6 || y > modelBottom - 6 || x < 6 || x > MAPW - 6) return false;
-    if (nearRail(x, y, 26 + m)) return false;
-    if (modelDistance(x, y, modelM0) < 34 + m) return false;
-    if (SPECIAL.some(([l, t, r, b]) => x > l - m && x < r + m && y > t - m && y < b + m)) return false;
-    if (HALLS.some(([hx, hy, w, h]) => x > hx - m && x < hx + w + m && y > hy - m && y < hy + h + m)) return false;
-    if (CITY.some(([hx, hy, w, h]) => x > hx - m && x < hx + w + m && y > hy - m && y < hy + h + m)) return false;
-    return !modelRoads.some(({ type, left, right, pts }) => x >= left - 20 && x <= right + 20 && modelDistance(x, y, pts) < ROAD_W[type] / 2 + m);
-  };
-  const HOUSING = [
-    [4300, 5120, 330, 552, .78], [5900, 6400, 340, 552, .8], [5920, 6400, -170, 300, .6],
-  ];
-  for (const [l, r, a, b, density] of HOUSING) {
-    for (let gy = a + 14; gy < b - 6; gy += 40 + rand() * 9) for (let gx = l + 12 + rand() * 24; gx < r - 12; gx += 32 + rand() * 16) {
-      if (rand() > density) continue;
-      const x = gx + (rand() - .5) * 10, y = gy + (rand() - .5) * 18;
-      let w = 11 + rand() * 12, h = 15 + rand() * 11;
-      if (rand() > .72) [w, h] = [h, w];
-      if (!clear(x, y, Math.max(w, h) / 2 + 3)) continue;
-      houses.push({ x, y, w, h, angle: (rand() - .5) * .5, roof: Math.floor(rand() * modelRoofs.length), lot: 1 + rand() });
-      for (const dir of [-1, 1]) {
-        const tx = x + dir * (8 + rand() * 6), ty = y + 13 + rand() * 9;
-        if (clear(tx, ty, 4)) trees.push({ x: tx, y: ty, r: 3 + rand() * 4.5, kind: Math.floor(rand() * 4) });
+function modelLamps(c, l, r, t, b) {
+  for (const rd of modelRoads) {
+    if (rd.kind === 'sv' || rd.kind === 'st' || rd.r < l || rd.l > r || rd.b < t || rd.t > b) continue;
+    const off = KR[rd.kind] / 2 + 3;
+    for (const s of [-1, 1]) {
+      const p = sidePoly(rd.pts, s * off);
+      for (let i = 1; i < p.length; i++) {
+        const [ax, ay] = p[i - 1], [bx, by] = p[i], len = Math.hypot(bx - ax, by - ay);
+        for (let d = (s > 0 ? 20 : 50); d < len; d += 60) { const x = ax + (bx - ax) * d / len, y = ay + (by - ay) * d / len; if (x > l - 10 && x < r + 10 && y > t - 10 && y < b + 10) modelLamp(c, [x, y]); }
       }
     }
   }
-  const WOODS = [
-    [1500,5100,670,1580,1950], [4580,5240,1050,2010,720],
-    [1540, 4200, 320, 556, 900], [0, 330, -90, 300, 0], [4300, 5100, 316, 336, 30], [5200, 5900, 340, 556, 120],
-    [2140, 4400, -30, -14, 14], [5400, 5650, -30, 120, 40],
-  ];
-  for (const [l, r, a, b, count] of WOODS) for (let j = 0; j < count; j++) {
-    const x = l + rand() * (r - l), y = a + rand() * (b - a), size = 3 + rand() * 8;
-    if (!clear(x, y, 4 + size / 2) || houses.some(p => Math.abs(x - p.x) < p.w / 2 + 3 && Math.abs(y - p.y) < p.h / 2 + 3)) continue;
-    trees.push({ x, y, r: size, kind: Math.floor(rand() * 5) });
-  }
-  for (const b of RAIL_BOX) {
-    if (b.r - b.l < 300) continue;
-    const pts = b.pts;
-    for (let i = 1; i < pts.length; i++) {
-      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay);
-      for (let d = rand() * 14; d < len; d += 9 + rand() * 13) {
-        const t = d / len, side = rand() < .5 ? -1 : 1, off = 30 + rand() * 16;
-        const x = ax + (bx - ax) * t - (by - ay) / len * off * side, y = ay + (by - ay) * t + (bx - ax) / len * off * side;
-        if (clear(x, y, 3)) trees.push({ x, y, r: 2.2 + rand() * 4.6, kind: rand() < .6 ? 2 : 0 });
-      }
-    }
-  }
-  const lamps = [];
-  for (const { type, pts } of modelRoads) {
-    if (type === 0) continue;
-    let acc = 30, side = 1;
-    for (let i = 1; i < pts.length; i++) {
-      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay);
-      for (; acc < len; acc += 64) {
-        const t = acc / len, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, off = (ROAD_W[type] / 2 + 4) * side;
-        const lx = x - (by - ay) / len * off, ly = y + (bx - ax) / len * off;
-        side = -side;
-        if (ly < modelTop + 8 || ly > modelBottom - 8 || nearRail(lx, ly, 24) || SPECIAL.some(([l,t,r,b]) => lx>=l && lx<=r && ly>=t && ly<=b)) continue;
-        if (houses.some(p => Math.abs(lx - p.x) < Math.max(p.w, p.h) / 2 + 5 && Math.abs(ly - p.y) < Math.max(p.w, p.h) / 2 + 5)) continue;
-        lamps.push([lx, ly]);
-      }
-      acc -= len;
-    }
-  }
-  return { houses, trees: trees.sort((a, b) => a.y - b.y), lamps };
-})();
-function modelHall(c, x, y, w, h, roof) {
-  modelRect(c, x + 7, y + 7, w, h, '#1d282352');
-  modelRect(c, x, y, w, h, shadeHex(roof, .78));
-  modelRect(c, x + 2, y + 2, w - 4, h - 4, roof);
-  const across = w > h;
-  c.save(); c.beginPath(); c.rect(x + 2, y + 2, w - 4, h - 4); c.clip();
-  if (across) for (let xx = x + 14; xx < x + w - 6; xx += 22) { modelRect(c, xx, y + 6, 5, h - 12, '#d7dcd8b0'); modelRect(c, xx + 5, y + 6, 1.3, h - 12, '#5b62628c'); }
-  else for (let yy = y + 14; yy < y + h - 6; yy += 22) { modelRect(c, x + 6, yy, w - 12, 5, '#d7dcd8b0'); modelRect(c, x + 6, yy + 5, w - 12, 1.3, '#5b62628c'); }
-  for (let i = 0; i < Math.floor(w * h / 9000); i++) {
-    const hx = x + 10 + ((i * 97) % Math.max(1, w - 30)), hy = y + 10 + ((i * 61) % Math.max(1, h - 30));
-    modelRect(c, hx + 1.5, hy + 1.5, 9, 7, '#2e353259'); modelRect(c, hx, hy, 9, 7, '#c4c6bf'); modelRect(c, hx + 2, hy + 2, 5, 3, '#8b918e');
-  }
-  c.restore();
-  c.strokeStyle = '#3a40407a'; c.lineWidth = .8; c.strokeRect(x + .5, y + .5, w - 1, h - 1);
 }
-function modelDecorRails(c, pts) {
-  strokePoly(c, pts, '#7f7867', 13, null, 'round');
-  strokePoly(c, pts, '#a09883', 10, null, 'round');
-  strokePoly(c, pts, '#5c5244', 9, [1.8, 4.2]);
-  for (const side of [-1, 1]) strokePoly(c, offsetPoly(pts, side * 2.1), '#4a4d49', 1.3);
-}
-function footballPitch(c,x,y,w,h) {
-  modelRect(c,x-4,y-4,w+8,h+8,'#bdb79f');
-  modelRect(c,x,y,w,h,'#4d795a');
-  for(let i=0;i<8;i+=2) modelRect(c,x,y+i*h/8,w,h/8,'#588360');
-  c.strokeStyle='#e2e4cf'; c.lineWidth=1.2;
-  c.strokeRect(x+4,y+4,w-8,h-8);
-  strokePoly(c,[[x+4,y+h/2],[x+w-4,y+h/2]],'#e2e4cf',1.2);
-  c.beginPath(); c.arc(x+w/2,y+h/2,w*.12,0,Math.PI*2); c.stroke();
-  for(const yy of [y+4,y+h-4-h*.15]) c.strokeRect(x+w*.23,yy,w*.54,h*.15);
-}
-function drawDistrict(c,left,right,top,bottom) {
-  if(right>2350 && left<4150 && bottom>318 && top<625) {
-    modelRect(c,2360,323,1750,293,'#c3bdad');
-    for(let i=0;i<3;i++) {
-      modelRect(c,2380+i*570,330,546,66,'#788c64');
-      for(let j=0;j<12;j++) modelOval(c,2400+i*570+j*44,347+j%2*20,5,4,'#567452');
-    }
-    modelHall(c,2380,407,1715,188,'#bfc4bc');
-    for(const x of [2780,3220,3660]) {
-      modelOval(c,x+3,500,78,43,'#76878a');
-      modelOval(c,x,497,76,41,'#a4bac4');
-      for(let k=-2;k<=2;k++) strokePoly(c,[[x+k*21,471],[x+k*21,524]],'#bfcfd0',1.1);
-    }
-  }
-  if(right<4300 || bottom<335) return;
-  if(left<5550 && top<780) {
-    modelPoly(c,[[5110,345],[5290,345],[5470,720],[5100,720]],'#c5bca3');
-    modelPoly(c,[[5120,355],[5285,355],[5350,472],[5120,472]],'#b8c2c3');
-    c.save(); c.clip();
-    for(let row=0; row<6; row++) for(let col=0; col<12; col++) {
-      const x=5102+col*24+(row%2)*12, y=352+row*23;
-      modelPoly(c,[[x,y+23],[x+12,y],[x+24,y+23]],['#aab6b7','#c5cecb','#b4c0bf'][(col+2*row)%3]);
-    }
-    for(const [x,y,size] of [[5160,410,11],[5222,391,16],[5263,443,21]]) {
-      modelPoly(c,[[x-size,y+size*.6],[x,y-size],[x+size,y+size*.6]],'#e0e2d9');
-      modelPoly(c,[[x-size*.75,y+size*.41],[x,y-size*.72],[x+size*.75,y+size*.41]],'#657b80');
-    }
-    c.restore();
-    modelHall(c,5120,486,215,204,'#bdc1b6');
-  }
-  for(const [x,y,w,h] of trainingPitches) {
-    if(x+w>left && x<right && y+h>top && y<bottom) footballPitch(c,x,y,w,h);
-  }
-  if(left<6400 && right>5730 && bottom>525) {
-    const roofs=['#b5b4a7','#a45a47','#ae594a','#9d5947','#bbb4a0','#909b9d'];
-    for(let i=0;i<6;i++) {
-      const y=550+i*145, x=5780+i*51;
-      if(y+115<top || y>bottom) continue;
-      c.save(); c.translate(x,y); c.rotate(-.08);
-      modelRect(c,-5,-6,6390-x,123,'#a6a394');
-      modelHall(c,10,8,Math.min(330,6355-x),38,roofs[i]);
-      modelHall(c,39,68,Math.min(281,6335-x),28,roofs[i]); c.restore();
-    }
-  }
-  if(bottom>1380 && right>6060 && top<1790) {
-    modelHall(c,6130,1405,246,150,'#d4d4c7');
-    for(let i=0;i<7;i++) {
-      const x=6138+i*12;
-      modelDecorRails(c,[[x,1557],[x+5,1625],[x+20,1656],[x+48,1672],[6395,1672+i*4]]);
-      modelRect(c,x-2,1565+(i%3)*8,5,39,'#d8ae59');
-    }
+const GREENS = [
+  [[...sidePoly(polySliceX(KEREPESI, 5560, 5700), 24).slice(0, 1), ...offsetPoly(MAIN_C, 52).filter(p => p[1] > 330), [6200, 1990], ...sidePoly(ASZTALOS.slice(0, 7), 9).reverse()], 70, 5501],
+  [[[4300, 60], [5150, 70], [5360, 150], [5560, 60], [5600, -150], [5300, -222], [4300, -250]], 260, 4301],
+  [[...offsetPoly(MAIN_C, -52).filter(p => p[1] > 620), [4960, 1930], [4960, 620]], 30, 4961],
+  [[[3580, -250], [4300, -246], [4300, -70], [3580, -70]], 140, 3581],
+];
+function modelGreens(c) {
+  for (const [p, n, seed] of GREENS) {
+    modelPoly(c, p, '#8a9670');
+    if (!n) continue;
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]), l = Math.min(...xs), t = Math.min(...ys);
+    treeArea(c, l, t, Math.max(...xs) - l, Math.max(...ys) - t, n * 3, seed, 4, 10, (x, y) => inPoly(x, y, p) && !nearTrack(x, y, 30));
   }
 }
+function nearTrack(x, y, m) { for (const e of EDGES) { if (x < Math.min(e.pts[0][0], e.pts.at(-1)[0]) - m - 40 || x > Math.max(e.pts[0][0], e.pts.at(-1)[0]) + m + 40) continue; if (modelDistance(x, y, e.pts) < m) return true; } return false; }
+const SCENE = [
+  [[2550, -260, 6000, 2000], modelGreens],
+  [[-10, -220, 340, 360], modelBaross],
+  [[0, -690, 1490, -90], modelCityNW],
+  [[1000, -690, 2280, -300], modelCityN],
+  [[0, 300, 380, 2060], modelCitySW],
+  [[2230, -690, 3180, -300], modelSportHaz],
+  [[320, -80, 1320, 280], modelStation],
+  [[400, -300, 1500, -60], modelPosta72],
+  [[1500, -260, 2600, -70], modelPosta70],
+  [[1300, -90, 4340, 70], modelNorthYard],
+  [[1020, 140, 3980, 290], modelSouthYard],
+  [[2580, -300, 5400, 90], modelDozsaNorth],
+  [[3170, -690, 4330, -280], modelPuskas],
+  [[4310, -690, 6400, -200], modelSportEast],
+  [[5560, -240, 6400, 320], modelStadionEast],
+  [[4030, 140, 5260, 300], modelFutohaz],
+  [[370, 300, 4960, 630], modelSouthKerepesi],
+  [[4940, 310, 5600, 1950], modelMTK],
+  [[5670, 330, 6400, 2050], modelEastIndustry],
+];
 function paintModelTile(c, start, end, y0, y1) {
   const light = c.createLinearGradient(0, modelTop, 0, modelBottom);
-  light.addColorStop(0, '#8a957a'); light.addColorStop(.4, '#899870'); light.addColorStop(1, '#7c9068');
-  modelRect(c, start, modelTop, end - start, modelBottom - modelTop, light);
-  for (let x = Math.floor((start - 100) / 84) * 84; x < end + 100; x += 84) for (let y = Math.max(modelTop,modelTop+67*Math.floor((y0-modelTop-95)/67)); y < Math.min(y1+95,modelBottom); y += 67) {
+  light.addColorStop(0, '#9a9888'); light.addColorStop(.4, '#a19e8c'); light.addColorStop(1, '#949482');
+  modelRect(c, start, y0, end - start, y1 - y0, light);
+  for (let x = Math.floor((start - 100) / 84) * 84; x < end + 100; x += 84) for (let y = Math.floor((y0 - modelTop - 95) / 67) * 67 + modelTop; y < y1 + 95; y += 67) {
     const noise = modelRandom(335 + Math.imul(x, 8917) + Math.imul(y, 3797));
     const px = x + noise() * 33, py = y + noise() * 35, r = 15 + noise() * 30;
     const cloud = c.createRadialGradient(px, py, 2, px, py, r);
-    cloud.addColorStop(0, noise() < .56 ? '#334d3c37' : '#d9d19545');
-    cloud.addColorStop(1, '#80956c00');
+    cloud.addColorStop(0, noise() < .5 ? '#4a4d3f22' : '#e8e2c42e');
+    cloud.addColorStop(1, '#a09d8b00');
     modelRect(c, px - r, py - r, r * 2, r * 2, cloud);
   }
-  for (const [color, pts] of LANDUSE) {
-    const l = Math.min(...pts.map(p => p[0])), r = Math.max(...pts.map(p => p[0]));
-    if (r < start - 20 || l > end + 20) continue;
-    modelPoly(c, pts, color);
-    modelPath(c, pts); c.strokeStyle = '#6a6f5f80'; c.lineWidth = 1.2; c.stroke();
-  }
-  for (let j = Math.floor(start / 768); j * 768 < end; j++) {
-    const rand = modelRandom(103309 + j * 12301), sw = Math.min(768, MAPW - j * 768), sh = modelBottom - modelTop;
-    for (let n = 0; n < 3600; n++) {
-      const x = j * 768 + rand() * sw, y = modelTop + rand() * sh, d = .4 + rand() * 2.4;
-      if (x < start - 4 || x > end + 4 || y < y0 - 4 || y > y1 + 4) continue;
-      modelRect(c, x, y, d, d * .53, n % 3 ? '#334c3430' : '#e9e2ad3d');
-    }
-  }
-  modelPoly(c, [[2130, -128], [4450, -160], [4450, 40], [2130, 40]], '#8f8a78');
-  drawDistrict(c,start,end,y0,y1);
+  const vis = ([l, t, r, b]) => r > start - 20 && l < end + 20 && b > y0 - 20 && t < y1 + 20;
+  if (vis([400, 630, 4960, 1950])) modelCemetery(c, start, end, y0, y1);
   for (const e of EDGES) {
     if (e.pts[e.pts.length - 1][0] < start - 40 && e.pts[0][0] < start - 40) continue;
     if (e.pts[0][0] > end + 40 && e.pts[e.pts.length - 1][0] > end + 40) continue;
     strokePoly(c, e.pts, '#5d6650a8', 34, null, 'round');
   }
   for (const e of EDGES) strokePoly(c, e.pts, '#8a826e', 24, null, 'round');
-  for (const p of DECOR_RAILS) strokePoly(c, p, '#8a826e', 20, null, 'round');
-  for (const [index, points] of DECOR_RAILS.entries()) {
-    modelDecorRails(c,points);
-    if(index%3===1) continue;
-    const [ax,ay]=points[1], [bx]=points[2];
-    const colors=['#8c9ca3','#a7b3b0','#ac947b','#7b8e9b'];
-    for(let i=0;i<5;i++) {
-      const x=ax+80+(index%4)*69+i*56;
-      if(x+53>bx-15 || x+55<start || x>end) continue;
-      modelRect(c,x+2,ay-3,53,8,'#393c39');
-      modelRect(c,x,ay-4,53,7,colors[(i+index)%4]);
-      modelRect(c,x+3,ay-3,47,1.3,'#d1d4c7');
-      modelRect(c,x+18,ay-2,9,3,'#657276');
-    }
-  }
-  {
-    const rs = modelRoads.filter(r => r.right >= start - 30 && r.left <= end + 30).sort((a, b) => a.type - b.type);
-    for (const r of rs) strokePoly(c, r.pts, '#354336', ROAD_W[r.type] + 5, null, 'round');
-    for (const r of rs) strokePoly(c, r.pts, '#b9b7a1', ROAD_W[r.type] + 2, null, 'round');
-    for (const r of rs) strokePoly(c, r.pts, ['#b6aa8b', '#838b84', '#687573'][r.type], ROAD_W[r.type], null, 'round');
-    for (const r of rs) if (r.type === 2) { strokePoly(c, r.pts, '#eee1b29e', .8, [8, 7]); }
-  }
-  if (end > 1500 && start < 5250 && y1 > 630) { c.save(); c.translate(-490, 255); c.scale(2.65,1.25); modelCemetery(c); c.restore(); }
-  if (end > 2100 && start < 4510) modelDepot(c);
-  for (const [x, y, w, h, roof] of HALLS) if (x + w > start - 20 && x < end + 20) modelHall(c, x, y, w, h, roof);
-  for (const [x, y, w, h, roof] of CITY) if (x + w > start - 20 && x < end + 20) modelCityBlock(c, x, y, w, h, roof);
-  if (start < 420) modelBaross(c);
-  if (end > 360 && start < 1320) modelKeleti(c);
-  if (end > 3830 && start < 4390) modelArena(c);
-  if (end > 5600 && start < 5960) modelSportsHall(c);
-  const near = p => p.x >= start - 75 && p.x <= end + 75;
-  for (const p of modelProps.houses) if (near(p)) modelLot(c, p);
-  for (const l of modelProps.lamps) if (l[0] >= start - 20 && l[0] <= end + 20) modelLamp(c, l);
-  const things = modelProps.houses.filter(near).map(p => [p.y, 0, p])
-    .concat(modelProps.trees.filter(t => t.x >= start - 34 && t.x <= end + 34).map(t => [t.y, 1, t]))
-    .sort((a, b) => a[0] - b[0]);
-  for (const [, kind, o] of things) {
-    if (!kind) { modelHouse(c, o); continue; }
-    const { x, y, r } = o, d = 2.6 * r;
-    modelOval(c, x + d * .2, y + d * .08, d * .34, d * .17, '#1d281f55', -.35);
-    c.drawImage(modelTreeSprites[o.kind], x - d * .43, y - d * .39 - d * .16, d, d);
-  }
+  for (const [b, f] of SCENE) if (vis(b)) f(c, start, end, y0, y1);
+  const rs = modelRoads.filter(rd => rd.r >= start && rd.l <= end && rd.b >= y0 && rd.t <= y1);
+  const order = { sv: 0, st: 1, blv: 2, tram: 3, av: 4 };
+  for (const rd of rs.sort((a, b) => order[a.kind] - order[b.kind])) paintRoad(c, rd);
+  if (start < 380) { zebra(c, 300, 50, 26, 28, false); }
+  for (const x of [700, 1280, 1960, 2600, 3360, 3800, 4470]) if (x > start - 30 && x < end + 30) zebra(c, x - 6, yAtPts(KEREPESI, x) - 19, 12, 38, true);
+  for (const [b, f] of [[[0, 250, 6400, 360], c2 => { treeRow(c2, sidePoly(polySliceX(KEREPESI, 1300, BRIDGE.x0 - 40), 25), 26, 5.5, 8101, [0, 2]); treeRow(c2, sidePoly(polySliceX(KEREPESI, 1300, BRIDGE.x0 - 40), -25), 34, 5, 8102, [0, 2]); }], [[1880, -690, 5800, -150], c2 => treeRow(c2, sidePoly(DOZSA, -18), 28, 6.5, 8103)], [[300, -690, 1500, -60], c2 => treeRow(c2, sidePoly(THOKOLY, 17), 34, 5, 8104)], [[300, 280, 420, 2000], c2 => { treeRow(c2, sidePoly(FIUMEI.slice(0, 6), 21), 30, 6, 8105); }]]) if (vis(b)) f(c);
+  modelLamps(c, start, end, y0, y1);
 }
 function drawModelTerrain(c, cm) {
   const bg = c.createLinearGradient(0, 0, cm.w, cm.h);
@@ -3729,38 +4067,84 @@ function drawModelTerrain(c, cm) {
   c.restore();
   drawTiles(c, cm, modelTileCache, 'm', paintModelTile);
 }
-function drawModelCars() { return []; }
-function drawHallRoof(c) {
-  const x0 = 500, x1 = 930, y0 = -22, y1 = 138;
-  modelRect(c, x0, y0, x1 - x0, y1 - y0, 'rgba(196,206,210,0.30)');
-  for (let x = x0 + 8; x < x1; x += 16) strokePoly(c, [[x, y0], [x, y1]], 'rgba(62,70,72,0.55)', 1.1);
-  for (const y of [y0, (y0 + y1) / 2, y1]) strokePoly(c, [[x0, y], [x1, y]], 'rgba(48,54,56,0.85)', 2.2);
-  for (const y of [y0 + 20, y1 - 20]) strokePoly(c, [[x0, y], [x1, y]], 'rgba(230,236,238,0.45)', 6);
-  strokePoly(c, [[x1, y0], [x1, y1]], 'rgba(48,54,56,0.9)', 2.4);
-  modelRect(c, x0 - 4, y0 - 4, 10, y1 - y0 + 8, '#8c7b5e');
+function viewBox(cm, m = 60) { const [l, t] = S2W(cm, -m, -m), [r, b] = S2W(cm, cm.w + m, cm.h + m); return [l, t, r, b]; }
+function drawModelCars(c, cm) {
+  if (cm.z < .2) return;
+  const [l, t, r, b] = viewBox(cm), [ox, oy] = W2S(cm, 0, 0);
+  c.save(); c.translate(ox, oy); c.scale(cm.z, cm.z);
+  for (const T of TRAFFIC) drawTraffic(c, T, l, t, r, b, false);
+  c.restore();
+}
+function drawHallRoof(c, col) {
+  const x0 = 500, x1 = 930, y0 = -22, y1 = 138, ym = (y0 + y1) / 2;
+  modelRect(c, x0, y0, x1 - x0, ym - y0, col('rgba(150,160,166,0.42)'));
+  modelRect(c, x0, ym, x1 - x0, y1 - ym, col('rgba(120,130,136,0.46)'));
+  for (const [a, b] of [[y0 + 16, y0 + 40], [y1 - 40, y1 - 16]]) modelRect(c, x0, a, x1 - x0, b - a, col('rgba(214,228,234,0.38)'));
+  for (let x = x0 + 8; x < x1; x += 14) strokePoly(c, [[x, y0], [x, y1]], col('rgba(52,60,62,0.5)'), 1);
+  strokePoly(c, [[x0, ym], [x1, ym]], col('rgba(40,46,48,0.9)'), 2.6);
+  for (const y of [y0, y1]) strokePoly(c, [[x0, y], [x1, y]], col('rgba(48,54,56,0.85)'), 2.4);
+  strokePoly(c, [[x1, y0], [x1 + 8, ym], [x1, y1]], col('rgba(48,54,56,0.9)'), 2.4);
+  strokePoly(c, [[x1, y0], [x1, y1]], col('rgba(200,206,206,0.7)'), 1);
+}
+function drawTruss(c, x0, x1, y, H, col, shadow) {
+  const n = Math.max(4, Math.round((x1 - x0) / 13)), pt = (t, up = 1) => [x0 + (x1 - x0) * t, y - up * H * 4 * t * (1 - t)];
+  if (shadow) {
+    const sh = (t, up = 1) => { const h = up * H * 4 * t * (1 - t); return [x0 + (x1 - x0) * t + h * .55, y + h * .75]; };
+    const top = []; for (let i = 0; i <= 24; i++) top.push(sh(i / 24));
+    strokePoly(c, top, col('#1b242066'), 2.4);
+    for (let i = 0; i < n; i++) strokePoly(c, [sh(i / n, 0), sh((i + .5) / n), sh((i + 1) / n, 0)], col('#1b242055'), 1);
+    return;
+  }
+  const top = []; for (let i = 0; i <= 24; i++) top.push(pt(i / 24));
+  strokePoly(c, [[x0, y], [x1, y]], col('#4f585a'), 2.6);
+  strokePoly(c, [[x0, y], [x1, y]], col('#cfd5d4'), 1.3);
+  for (let i = 0; i < n; i++) { const p = [pt(i / n, 0), pt((i + .5) / n), pt((i + 1) / n, 0)]; strokePoly(c, p, col('#4f585a'), 1.9); strokePoly(c, p, col('#e3e8e6'), 1); }
+  strokePoly(c, top, col('#4f585a'), 3.4);
+  strokePoly(c, top, col('#eef2f0'), 2.1);
+  strokePoly(c, top.map(([x, yy]) => [x, yy - .6]), col('#ffffff'), .5);
+  for (const x of [x0, x1]) { modelRect(c, x - 1.8, y - 1.8, 3.6, 3.6, col('#4f585a')); }
+}
+function drawKerepesiBridge(c, col, l, r) {
+  const { x0, x1, trusses } = BRIDGE, deck = polySliceX(KEREPESI, x0, x1);
+  strokePoly(c, deck.map(([x, y]) => [x + 9, y + 12]), col('#1d282388'), 52);
+  for (const x of [x0 + 14, x1 - 14]) { const y = yAtPts(KEREPESI, x); modelRect(c, x - 7, y - 26, 14, 52, col('#7c7a6e')); modelRect(c, x - 5, y - 24, 10, 48, col('#a9a596')); }
+  strokePoly(c, deck, col('#5a605a'), 52);
+  strokePoly(c, deck, col('#a9aca4'), 49);
+  strokePoly(c, deck, col('#5f6766'), 44);
+  for (const s of [-1, 1]) {
+    strokePoly(c, sidePoly(deck, s * 23.5), col('#9a9e98'), 3);
+    strokePoly(c, sidePoly(deck, s * 7.8), col('#e9e5d0aa'), .55, [6, 7]);
+    strokePoly(c, sidePoly(deck, s * 13.2), col('#e9e5d0aa'), .55, [6, 7]);
+    strokePoly(c, sidePoly(deck, s * 18.8), col('#e9e5d0'), .6);
+  }
+  strokePoly(c, deck, col('#8f9690'), 3.2);
+  for (const t of trusses) drawTruss(c, t.x0, t.x1, yAtPts(KEREPESI, (t.x0 + t.x1) / 2) + t.o, 26, col, true);
+  return deck;
 }
 function drawModelBridge(c, cm, overpass) {
   if (!overpass) return;
-  const z = cm.z, [ox, oy] = W2S(cm, 0, 0);
-  const [l] = S2W(cm, -200, 0), [r] = S2W(cm, cm.w + 200, 0);
+  const z = cm.z, [ox, oy] = W2S(cm, 0, 0), [l, t, r, b] = viewBox(cm, 200);
   c.save(); c.translate(ox, oy); c.scale(z, z);
-  const dark = [];
-  if (l < 960 && r > 470) drawHallRoof(c);
-  if (l < 5700 && r > 5250) {
-    const span = [[5360, yAtPts(KEREPESI, 5360)], [5470, yAtPts(KEREPESI, 5470)], [5600, yAtPts(KEREPESI, 5600)]];
-    dark.push([span, 30]);
-    strokePoly(c, span.map(([x, y]) => [x + 6, y + 6]), '#22302aa0', 32);
-    strokePoly(c, span, '#5a605a', 30);
-    strokePoly(c, span, '#9da19a', 27);
-    strokePoly(c, span, '#727a77', 22);
-    strokePoly(c, span, '#eee1b29e', .8, [8, 7]);
-    for (const side of [-1, 1]) strokePoly(c, span.map(([x, y]) => [x, y + side * 13]), '#d9d6c5', 1.2);
+  const dark = document.documentElement.dataset.theme === 'dark', id = x => x;
+  const hall = l < 960 && r > 470 && t < 140 && b > -30;
+  const kb = l < BRIDGE.x1 + 40 && r > BRIDGE.x0 - 40 && t < 380 && b > 250;
+  if (hall) drawHallRoof(c, dark ? x => x.replace(/rgba\((\d+),(\d+),(\d+),/, (m, r, g, b) => `rgba(${r * .4 | 0},${g * .45 | 0},${b * .7 | 0},`) : id);
+  if (kb) {
+    drawKerepesiBridge(c, id, l, r);
+    if (z >= .2) drawTraffic(c, KEREPESI_TRAFFIC, BRIDGE.x0, -1e9, BRIDGE.x1, 1e9, true);
+    for (const tr of BRIDGE.trusses) drawTruss(c, tr.x0, tr.x1, yAtPts(KEREPESI, (tr.x0 + tr.x1) / 2) + tr.o, 26, id, false);
   }
-  if (document.documentElement.dataset.theme === 'dark') {
-    c.globalCompositeOperation = 'multiply';
-    for (const [p, w] of dark) strokePoly(c, p, '#8f9bcc', w);
+  if (dark) {
+    for (const [op, colr] of [['multiply', '#8f9bcc'], ['source-over', 'rgba(16,26,66,.16)']]) {
+      c.globalCompositeOperation = op;
+      const k = n => n === '#4f585a' ? colr : 'rgba(0,0,0,0)';
+      if (kb) {
+        strokePoly(c, polySliceX(KEREPESI, BRIDGE.x0, BRIDGE.x1), colr, 52);
+        for (const x of [BRIDGE.x0 + 14, BRIDGE.x1 - 14]) { const y = yAtPts(KEREPESI, x); modelRect(c, x - 7, y - 26, 14, 52, colr); }
+        for (const tr of BRIDGE.trusses) drawTruss(c, tr.x0, tr.x1, yAtPts(KEREPESI, (tr.x0 + tr.x1) / 2) + tr.o, 26, k, false);
+      }
+    }
     c.globalCompositeOperation = 'source-over';
-    for (const [p, w] of dark) strokePoly(c, p, 'rgba(16,26,66,.16)', w);
   }
   c.restore();
 }
@@ -3840,14 +4224,16 @@ function drawScene(c, cm) {
     hits.push({ type: 'station', x: tx, y: ty, rx: tw / 2, ry: fs });
     const lab = (txt, x, y) => { const [a, b] = W2S(cm, x, y); const f2 = Math.round(clamp(11 * k, 9, 13)); c.font = `700 ${f2}px "Courier New", monospace`; const w2 = c.measureText(txt).width; c.fillStyle = '#16130eb0'; c.fillRect(a - w2 / 2 - 3, b - f2 * 0.7, w2 + 6, f2 * 1.4); c.fillStyle = '#f1e6c4'; c.fillText(txt, a, b + 0.5); };
     if(z>.21) {
-      lab('Arena Mall',3220,552); lab('MTK Sportpark',5220,580);
-      lab('Asztalos Sándor út',5820,980); lab('Ciprus utca',6190,1332);
-      lab('Hungária kocsiszín',6255,1480); lab('MTK edzőpályák',5510,1490);
-      lab('Salgótarjáni utca',6300,1810);
+      lab('Arena Mall', 2660, 500); lab('MTK Sportpark', 5120, 560); lab('Nemzeti Lovarda', 894, 430);
+      lab('Asztalos Sándor út', 5800, 900); lab('Ciprus utca', 6250, 1336); lab('Stróbl Alajos utca', 6150, 822);
+      lab('Hungária kocsiszín', 6170, 1440); lab('MTK edzőpályák', 5180, 1120); lab('Sport utcai sporttelep', 6290, 1700);
+      lab('Salgótarjáni utca', 3000, 1964); lab('Budapest 72 posta', 1240, -200); lab('Budapest 70 posta', 1960, -120);
+      lab('BOK csarnok', 4465, -460); lab('Körcsarnok', 5186, -396); lab('Stadion autóbusz-pályaudvar', 6100, -120);
+      lab('Kossuth-mauzóleum', 1902, 1556); lab('Biztosítóberendezési Főnökség', 1300, 246); lab('Puskás Ferenc Stadion M', 5900, 196);
     }
-    lab('Baross tér', 170, 236); lab('Rákóczi út', 110, 40); lab('Thököly út', 820, -230); lab('Verseny utca', 2000, -192);
-    lab('Kerepesi út', 1300, 300); lab('Kerepesi út', 4000, 324); lab('Dózsa György út', 4200, -256); lab('Puskás Aréna', 4110, -460);
-    lab('Papp László Sportaréna', 5780, 40); lab('Fiumei úti sírkert', 3200, 820); lab('Keleti fűtőház', 2860, -88); lab('fordítókorong', 4380, -76);
+    lab('Baross tér', 150, 236); lab('Rákóczi út', 110, 50); lab('Thököly út', 900, -268); lab('Verseny utca', 1500, -303);
+    lab('Kerepesi út', 1600, 292); lab('Kerepesi út', 4000, 308); lab('Dózsa György út', 3300, -278); lab('Fiumei út', 352, 820); lab('Puskás Aréna', 3760, -482);
+    lab('Papp László Sportaréna', 5820, -480); lab('Fiumei úti sírkert', 2500, 1100); lab('Keleti fűtőház', 4540, 184); lab('fordítókorong', 5136, 226);
   }
   for (const L of Object.values(LINES)) {
     if (!L.dir) continue;
