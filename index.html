@@ -3461,6 +3461,185 @@ addRoad('st', [[5759, 834], [6400, 815]]); addRoad('st', [[5951, 1358], [6400, 1
 addRoad('st', [[716, 290], [722, 610]]); addRoad('st', [[345, 470], [716, 462]]); addRoad('st', [[1960, 298], [1962, 612], [3350, 612], [3352, 302]]);
 addRoad('st', [[4930, 312], [4930, 1940]]); addRoad('sv', [[1290, 320], [1950, 322]]);
 addRoad('st', [[5780, -240], [6400, -250]]); addRoad('st', [[5800, 70], [6400, 66]]);
+const ROAD_W_OF = r => KR[r.kind], ROAD_FILL_OF = r => r.kind === 'sv' ? '#8a8f88' : '#5f6766';
+(() => {
+  const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  const ends = r => [r.pts[0], r.pts[r.pts.length - 1]];
+  const rw = r => ROAD_W_OF(r);
+  const near = pts => (x, y) => {
+    let best = null;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / L, 0, 1), qx = ax + dx * t, qy = ay + dy * t, d = Math.hypot(x - qx, y - qy);
+      if (!best || d < best.d) best = { d, q: [qx, qy], t: unit(dx, dy), end: (i === 1 && t < .02) || (i === pts.length - 1 && t > .98) };
+    }
+    return best;
+  };
+  const roads = modelRoads.filter(r => rw(r) > 0);
+  for (const r of roads) for (const E of ends(r)) for (const h of roads) {
+    if (h === r) continue;
+    for (const F of ends(h)) {
+      const d = Math.hypot(E[0] - F[0], E[1] - F[1]);
+      if (d > 0 && d < (rw(h) + rw(r)) / 2 + 4) { E[0] = F[0]; E[1] = F[1]; }
+    }
+  }
+  for (const r of roads) for (const first of [true, false]) {
+    const pts = r.pts, E = first ? pts[0] : pts[pts.length - 1], F = first ? pts[1] : pts[pts.length - 2];
+    if (roads.some(h => h !== r && ends(h).some(P => P[0] === E[0] && P[1] === E[1]))) continue;
+    let host = null;
+    for (const h of roads) {
+      if (h === r) continue;
+      const hit = near(h.pts)(E[0], E[1]);
+      if (hit && !hit.end && hit.d > .3 && hit.d < (rw(h) + rw(r)) / 2 + 8 && (!host || rw(h) > rw(host.h))) host = { h, ...hit };
+    }
+    if (!host) continue;
+    const u = unit(E[0] - F[0], E[1] - F[1]);
+    let m = [-host.t[1], host.t[0]];
+    if (m[0] * -u[0] + m[1] * -u[1] < 0) m = [-m[0], -m[1]];
+    const cos = -(u[0] * m[0] + u[1] * m[1]);
+    if (cos < .25) continue;
+    const s = ((E[0] - host.q[0]) * m[0] + (E[1] - host.q[1]) * m[1]) / cos;
+    if (-s > Math.hypot(E[0] - F[0], E[1] - F[1]) - 2) continue;
+    E[0] += u[0] * s; E[1] += u[1] * s;
+  }
+})();
+const ROAD_JOINS = (() => {
+  const out = [];
+  const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  const near = (pts, x, y) => {
+    let best = null;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / L, 0, 1), qx = ax + dx * t, qy = ay + dy * t, d = Math.hypot(x - qx, y - qy);
+      if (!best || d < best.d) best = { d, i, q: [qx, qy], t: unit(dx, dy), end: (i === 1 && t < .02) || (i === pts.length - 1 && t > .98) };
+    }
+    return best;
+  };
+  modelRoads.forEach(r => {
+    for (const first of [true, false]) {
+      const pts = r.pts, E = first ? pts[0] : pts[pts.length - 1], F = first ? pts[1] : pts[pts.length - 2];
+      let host = null;
+      for (const h of modelRoads) {
+        if (h === r) continue;
+        const hit = near(h.pts, E[0], E[1]);
+        if (hit && !hit.end && hit.d < ROAD_W_OF(h) / 2 + 1.5 && (!host || ROAD_W_OF(h) > ROAD_W_OF(host.h))) host = { h, ...hit };
+      }
+      if (!host) continue;
+      const u = unit(E[0] - F[0], E[1] - F[1]), H = ROAD_W_OF(host.h) / 2, hs = ROAD_W_OF(r) / 2;
+      let m = [-host.t[1], host.t[0]];
+      if (m[0] * -u[0] + m[1] * -u[1] < 0) m = [-m[0], -m[1]];
+      const cos = -(u[0] * m[0] + u[1] * m[1]);
+      if (cos < .25) continue;
+      const dE = (E[0] - host.q[0]) * m[0] + (E[1] - host.q[1]) * m[1];
+      const fil = [];
+      for (const s of [-1, 1]) {
+        const n = [-u[1] * s, u[0] * s];
+        const hp = host.h.pts, fwd = host.t[0] * n[0] + host.t[1] * n[1] >= 0, k2 = fwd ? host.i + 1 : host.i - 1, V = fwd ? hp[host.i] : hp[host.i - 1];
+        let ht = host.t, hq = host.q, hm = m;
+        if (k2 >= 1 && k2 < hp.length && Math.hypot(V[0] - host.q[0], V[1] - host.q[1]) < 40) {
+          ht = unit(hp[k2][0] - hp[k2 - 1][0], hp[k2][1] - hp[k2 - 1][1]); hm = [-ht[1], ht[0]];
+          if (hm[0] * -u[0] + hm[1] * -u[1] < 0) hm = [-hm[0], -hm[1]];
+          hq = V;
+        }
+        const o = [E[0] + n[0] * hs, E[1] + n[1] * hs], ho = [hq[0] + hm[0] * H, hq[1] + hm[1] * H];
+        const den = u[0] * ht[1] - u[1] * ht[0];
+        if (Math.abs(den) < 1e-6) continue;
+        const lam = ((ho[0] - o[0]) * ht[1] - (ho[1] - o[1]) * ht[0]) / den;
+        const K = [o[0] + u[0] * lam, o[1] + u[1] * lam];
+        const tp = (ht[0] * n[0] + ht[1] * n[1]) >= 0 ? ht : [-ht[0], -ht[1]];
+        const rad = Math.min(9, 3 + hs) * (1 + (1 - Math.abs(ht[0] * n[0] + ht[1] * n[1])) * .6);
+        const P1 = [K[0] - u[0] * rad, K[1] - u[1] * rad], P2 = [K[0] + tp[0] * rad, K[1] + tp[1] * rad];
+        fil.push({ P1, K, P2, inner: [[P2[0] - hm[0] * 2, P2[1] - hm[1] * 2], [K[0] - hm[0] * 2 - n[0] * 2, K[1] - hm[1] * 2 - n[1] * 2], [P1[0] - n[0] * 2, P1[1] - n[1] * 2]] });
+      }
+      out.push({ road: r, first, fil, E, u, trim: Math.max(0, (H - dE) / cos) });
+    }
+  });
+  return out;
+})();
+const ROAD_TAPERS = (() => {
+  const out = [], unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  const endsAt = (r, P) => [r.pts[0], r.pts[r.pts.length - 1]].findIndex(Q => Q[0] === P[0] && Q[1] === P[1]);
+  for (const r of modelRoads) for (const first of [true, false]) {
+    const E = first ? r.pts[0] : r.pts[r.pts.length - 1];
+    const others = modelRoads.filter(h => h !== r && endsAt(h, E) >= 0);
+    if (others.length !== 1) continue;
+    const h = others[0];
+    if (ROAD_W_OF(r) <= ROAD_W_OF(h) + 2) continue;
+    const hf = endsAt(h, E) === 0, G = hf ? h.pts[1] : h.pts[h.pts.length - 2], u = unit(G[0] - E[0], G[1] - E[1]), n = [-u[1], u[0]];
+    const R = first ? r.pts[1] : r.pts[r.pts.length - 2], v = unit(E[0] - R[0], E[1] - R[1]);
+    if (v[0] * u[0] + v[1] * u[1] < .7) continue;
+    const a = ROAD_W_OF(r) / 2, b = ROAD_W_OF(h) / 2, L = Math.min(Math.hypot(G[0] - E[0], G[1] - E[1]) * .8, (a - b) * 2.4);
+    out.push({ road: r, first, E, u, n, nr: [-v[1], v[0]], v, a, b, L });
+  }
+  return out;
+})();
+function roadJoinPass(c, rs, grow, paint) {
+  for (const j of ROAD_JOINS) {
+    if (!rs.includes(j.road)) continue;
+    const color = typeof paint === 'function' ? paint(j.road) : paint;
+    for (const { P1, K, P2, inner } of j.fil) {
+      c.beginPath(); c.moveTo(...P1); c.quadraticCurveTo(K[0], K[1], P2[0], P2[1]);
+      if (grow) { c.strokeStyle = color; c.lineWidth = grow; c.lineCap = 'round'; c.stroke(); }
+      for (const q of inner) c.lineTo(...q);
+      c.closePath(); c.fillStyle = color; c.fill();
+    }
+  }
+  for (const t of ROAD_TAPERS) {
+    if (!rs.includes(t.road)) continue;
+    const color = typeof paint === 'function' ? paint(t.road) : paint, g = grow / 2, { E, u, n, nr, v, a, b, L } = t;
+    c.beginPath();
+    c.moveTo(E[0] - v[0] * 2 + nr[0] * (a + g), E[1] - v[1] * 2 + nr[1] * (a + g));
+    c.lineTo(E[0] + nr[0] * (a + g), E[1] + nr[1] * (a + g));
+    c.bezierCurveTo(E[0] + v[0] * L * .5 + nr[0] * (a + g), E[1] + v[1] * L * .5 + nr[1] * (a + g), E[0] + u[0] * L * .5 + n[0] * (b + g), E[1] + u[1] * L * .5 + n[1] * (b + g), E[0] + u[0] * L + n[0] * (b + g), E[1] + u[1] * L + n[1] * (b + g));
+    c.lineTo(E[0] + u[0] * L - n[0] * (b + g), E[1] + u[1] * L - n[1] * (b + g));
+    c.bezierCurveTo(E[0] + u[0] * L * .5 - n[0] * (b + g), E[1] + u[1] * L * .5 - n[1] * (b + g), E[0] + v[0] * L * .5 - nr[0] * (a + g), E[1] + v[1] * L * .5 - nr[1] * (a + g), E[0] - nr[0] * (a + g), E[1] - nr[1] * (a + g));
+    c.lineTo(E[0] - v[0] * 2 - nr[0] * (a + g), E[1] - v[1] * 2 - nr[1] * (a + g));
+    c.closePath(); c.fillStyle = color; c.fill();
+  }
+}
+const ROAD_NODE_TRIMS = modelRoads.flatMap(r => [true, false].map(first => {
+  const E = first ? r.pts[0] : r.pts[r.pts.length - 1];
+  const w = Math.max(0, ...modelRoads.filter(h => h !== r && [h.pts[0], h.pts[h.pts.length - 1]].some(P => P[0] === E[0] && P[1] === E[1])).map(ROAD_W_OF));
+  return { road: r, first, trim: w > ROAD_W_OF(r) + 2 ? w / 2 : 0 };
+}));
+function roadCenterPts(r) {
+  let pts = r.pts;
+  const merged = {};
+  for (const first of [true, false]) {
+    const E = first ? r.pts[0] : r.pts[r.pts.length - 1];
+    const same = modelRoads.filter(h => h !== r && h.kind === r.kind && [h.pts[0], h.pts[h.pts.length - 1]].some(P => P[0] === E[0] && P[1] === E[1]));
+    if (same.length !== 1) continue;
+    const h = same[0];
+    if (modelRoads.indexOf(h) < modelRoads.indexOf(r)) return [];
+    const ext = (h.pts[0][0] === E[0] && h.pts[0][1] === E[1] ? h.pts : h.pts.slice().reverse()).slice(1);
+    pts = first ? ext.reverse().concat(pts) : pts.concat(ext);
+    merged[first] = true;
+  }
+  for (const j of ROAD_JOINS.concat(ROAD_NODE_TRIMS)) if (j.road === r && j.trim > 0 && !merged[j.first]) {
+    const L = pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+    if (L <= j.trim + 1) return [];
+    pts = j.first ? trimPoly(pts, j.trim, 0) : trimPoly(pts, 0, j.trim);
+  }
+  return pts;
+}
+function roadStrokePass(c, rs, extra, paint) {
+  for (const r of rs) {
+    const color = typeof paint === 'function' ? paint(r) : paint, w = ROAD_W_OF(r) + extra;
+    const butt = first => ROAD_JOINS.some(j => j.road === r && j.first === first) || ROAD_TAPERS.some(t => t.road === r && t.first === first);
+    strokePoly(c, r.pts, color, w, null, 'butt');
+    c.fillStyle = color;
+    for (const first of [true, false]) {
+      if (butt(first)) continue;
+      const [x, y] = first ? r.pts[0] : r.pts[r.pts.length - 1];
+      c.beginPath(); c.arc(x, y, w / 2, 0, Math.PI * 2); c.fill();
+    }
+  }
+}
+function roadLayers(c, rs) {
+  roadStrokePass(c, rs, 5, '#3b4438'); roadJoinPass(c, rs, 5, '#3b4438');
+  roadStrokePass(c, rs, 3, '#bdb9a6'); roadJoinPass(c, rs, 3, '#bdb9a6');
+  roadJoinPass(c, rs, 0, ROAD_FILL_OF); roadStrokePass(c, rs, 0, ROAD_FILL_OF);
+}
 const hash2 = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 function vnoise(x, y, s) { const gx = Math.floor(x / s), gy = Math.floor(y / s), fx = x / s - gx, fy = y / s - gy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const a = hash2(gx, gy), b = hash2(gx + 1, gy), c = hash2(gx, gy + 1), d = hash2(gx + 1, gy + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
 const CANOPY = (x, y) => vnoise(x, y, 170) * .6 + vnoise(x + 999, y, 55) * .3 + vnoise(x, y + 777, 19) * .1;
@@ -3548,10 +3727,8 @@ function frontage(c, path, side, depth, len, gap, seed, test, rects) {
   }
 }
 function paintRoad(c, rd) {
-  const w = KR[rd.kind], p = rd.pts;
-  strokePoly(c, p, '#3b4438', w + 5, null, 'round');
-  strokePoly(c, p, '#bdb9a6', w + 3, null, 'round');
-  strokePoly(c, p, rd.kind === 'sv' ? '#8a8f88' : '#5f6766', w, null, 'round');
+  const p = roadCenterPts(rd);
+  if (p.length < 2) return;
   if (rd.kind === 'av') {
     strokePoly(c, p, '#7f9465', 3.6); strokePoly(c, sidePoly(p, -1.8), '#e9e5d0', .5); strokePoly(c, sidePoly(p, 1.8), '#e9e5d0', .5);
     for (const s of [-1, 1]) { strokePoly(c, sidePoly(p, s * 7.8), '#e9e5d0aa', .55, [6, 7]); strokePoly(c, sidePoly(p, s * 13.2), '#e9e5d0aa', .55, [6, 7]); strokePoly(c, sidePoly(p, s * 18.8), '#e9e5d0', .6); }
@@ -4063,6 +4240,7 @@ function paintModelTile(c, start, end, y0, y1) {
   for (const [b, f] of SCENE) if (vis(b)) f(c, start, end, y0, y1);
   const rs = modelRoads.filter(rd => rd.r >= start && rd.l <= end && rd.b >= y0 && rd.t <= y1);
   const order = { sv: 0, st: 1, blv: 2, tram: 3, av: 4 };
+  roadLayers(c, rs);
   for (const rd of rs.sort((a, b) => order[a.kind] - order[b.kind])) paintRoad(c, rd);
   if (start < 380) { zebra(c, 300, 50, 26, 28, false); }
   for (const x of [700, 1280, 1960, 2600, 3360, 3800, 4470]) if (x > start - 30 && x < end + 30) zebra(c, x - 6, yAtPts(KEREPESI, x) - 19, 12, 38, true);
